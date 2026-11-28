@@ -70,6 +70,7 @@ import org.fede.calculator.money.MoneyAmount;
 import org.fede.calculator.money.Accumulator;
 import static org.fede.calculator.money.Currency.EMIM;
 import org.fede.calculator.money.ForeignExchanges;
+import org.fede.calculator.index.UpdateIndexSeries;
 import org.fede.calculator.money.SingleHttpClientSupplier;
 import org.fede.calculator.money.SlidingWindow;
 import org.fede.calculator.money.series.MoneyAmountSeries;
@@ -334,6 +335,10 @@ public class ConsoleReports {
             case "ccl" ->
                 new PPI(console, format, new SingleHttpClientSupplier())::dollar;
 
+            case "update-index" ->
+                () -> new UpdateIndexSeries(console, new SingleHttpClientSupplier())
+                .run(me.paramsValue(args, "update-index"));
+
             case "routes" ->
                 () -> me.routes(args, "routes");
 
@@ -412,6 +417,9 @@ public class ConsoleReports {
                 new CmdParam("p-type-evo"),
                 new CmdParam("p-type-evo-pct"),
                 new CmdParam("ccl"),
+                new CmdParam("update-index", "series=A,B date=yyyy-mm-dd value=123.45 dry-run=false",
+                        arg("series"), arg("date"), arg("value"), bool("dry-run"),
+                        arg("sources"), arg("repo")),
                 new CmdParam("buy", "usd=9970 eur=0 transfer=50 detail=false",
                         arg("usd"), arg("eur"), arg("transfer"), bool("detail")),
                 new CmdParam("sell", "usd=9970 oversell=false detail=false fifo=symbol",

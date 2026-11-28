@@ -1,6 +1,6 @@
 # Project Guidance
 
-This is a Java 26 Maven CLI application.
+This is a Java 27 Maven CLI application.
 
 The application uses:
 
@@ -17,13 +17,7 @@ mvn package
 mvn install
 ```
 
-Maven is installes in this PATH
-
-```
-/Applications/Apache NetBeans.app/Contents/Resources/netbeans/java/maven/bin/mvn
-```
-
-The Maven compiler plugin is configured with `<release>26</release>` and `-Xlint`.
+The Maven compiler plugin is configured with `<release>27</release>` and `-Xlint`.
 
 ## Entry Point
 
