@@ -27,8 +27,6 @@ import java.util.List;
 import java.util.Map;
 import org.fede.calculator.money.Currency;
 import static org.fede.calculator.money.Currency.ARS;
-import static org.fede.calculator.money.Currency.EUR;
-import static org.fede.calculator.money.Currency.USD;
 import static org.fede.calculator.money.MathConstants.C;
 import org.fede.calculator.money.series.Investment;
 import org.fede.calculator.money.series.InvestmentEvent;

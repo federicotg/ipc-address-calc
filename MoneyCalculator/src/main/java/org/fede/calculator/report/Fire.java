@@ -31,6 +31,7 @@ import java.time.format.FormatStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -335,9 +336,10 @@ public class Fire {
         this.paramLine("Withdrawal rate", this.format.percent(calc.withdrawalRate(), 12));
         this.paramLine("Future cash flows", this.format.currency(calc.futureIncome(), 22));
         final var cashFlowPVs = Future.expectedWealthDetails(calc.discountRate());
-        cashFlowPVs.forEach(flow -> this.compositionLine(
-                "  " + flow.name(),
-                flow.presentValue(),
+        this.cashFlowPresentValueByGroup(cashFlowPVs)
+                .forEach((group, presentValue) -> this.compositionLine(
+                "  " + group,
+                presentValue,
                 calc.futureIncome()));
         this.paramLine("Horizon end year", this.format.number(BigDecimal.valueOf(calc.endYear()), 12));
         this.paramLine("Horizon months", this.format.number(BigDecimal.valueOf(calc.months()), 12));
@@ -416,6 +418,16 @@ public class Fire {
         this.compositionLine("  Emerging", calc.virtualEmerging(), calc.virtualPortfolio());
         this.compositionLine("  Bonds", calc.virtualBonds(), calc.virtualPortfolio());
         this.compositionLine("  Cash", calc.virtualCash(), calc.virtualPortfolio());
+    }
+
+    private Map<String, MoneyAmount> cashFlowPresentValueByGroup(
+            List<Future.CashFlowPresentValue> cashFlowPVs) {
+        return cashFlowPVs.stream()
+                .collect(Collectors.groupingBy(
+                        pv -> pv.group() == null ? "Ungrouped" : pv.group(),
+                        Collectors.mapping(
+                                Future.CashFlowPresentValue::presentValue, 
+                                Collectors.reducing(MoneyAmount.zero(USD), MoneyAmount::add))));
     }
 
     private CashFlowPresentValueTotals cashFlowPresentValueTotals(

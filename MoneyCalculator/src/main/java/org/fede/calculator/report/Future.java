@@ -84,7 +84,8 @@ public class Future {
                                 cf.start,
                                 cf.end,
                                 null,
-                                cf.certain))
+                                cf.certain,
+                                cf.group))
                 .toList();
 
     }
@@ -98,7 +99,7 @@ public class Future {
                 .stream()
                 .filter(cf -> certain ? cf.certain() : true)
                 .sorted(Comparator.comparing(CashFlow::start))
-                .map(flow -> new CashFlowPresentValue(flow.name(), presentValue(flow, discountRate)))
+                .map(flow -> new CashFlowPresentValue(flow.name(), flow.group(), presentValue(flow, discountRate)))
                 .toList();
     }
 
@@ -108,7 +109,7 @@ public class Future {
             YearMonth end,
             BigDecimal discountRate) {
         return presentValue(
-                new CashFlow("", monthlyAmount.amount(), monthlyAmount.currency(), start, end, null, false),
+                new CashFlow("", monthlyAmount.amount(), monthlyAmount.currency(), start, end, null, false, null),
                 discountRate);
     }
 
@@ -156,7 +157,8 @@ public class Future {
             YearMonth start,
             YearMonth end,
             @JsonProperty("adjustment_strategy") AdjustmentStrategy adjustmentStrategy,
-            boolean certain) {
+            boolean certain,
+            String group) {
 
         private MoneyAmount adjustedAmount() {
             final var nominal = new MoneyAmount(this.amount, this.currency);
@@ -167,7 +169,7 @@ public class Future {
         }
     }
 
-    public record CashFlowPresentValue(String name, MoneyAmount presentValue) {
+    public record CashFlowPresentValue(String name, String group, MoneyAmount presentValue) {
 
     }
 

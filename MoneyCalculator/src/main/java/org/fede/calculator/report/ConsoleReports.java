@@ -339,6 +339,10 @@ public class ConsoleReports {
                 () -> new UpdateIndexSeries(console, new SingleHttpClientSupplier())
                 .run(me.paramsValue(args, "update-index"));
 
+            case "update-s2" ->
+                () -> new UpdateS2Prices(console, new SingleHttpClientSupplier())
+                .run(me.paramsValue(args, "update-s2"));
+
             case "routes" ->
                 () -> me.routes(args, "routes");
 
@@ -420,6 +424,8 @@ public class ConsoleReports {
                 new CmdParam("update-index", "series=A,B date=yyyy-mm-dd value=123.45 dry-run=false",
                         arg("series"), arg("date"), arg("value"), bool("dry-run"),
                         arg("sources"), arg("repo")),
+                new CmdParam("update-s2", "period=yyyyMM dry-run=false",
+                        arg("period"), bool("dry-run"), arg("file"), arg("repo")),
                 new CmdParam("buy", "usd=9970 eur=0 transfer=50 detail=false",
                         arg("usd"), arg("eur"), arg("transfer"), bool("detail")),
                 new CmdParam("sell", "usd=9970 oversell=false detail=false fifo=symbol",
@@ -1058,26 +1064,34 @@ public class ConsoleReports {
 
         final var pnl = new InvestmentPnL(this.series).summary();
 
+        final var unlp = income.get(IncomeSeries.UNLP);
+        final var despegar = income.get(IncomeSeries.DESPEGAR)
+                .add(income.get(IncomeSeries.DESPEGAR_SPLIT));
+        final var lifia = income.get(IncomeSeries.LIFIA);
+        final var other = income.get(IncomeSeries.OTHER_ARS)
+                .add(income.get(IncomeSeries.OTHER_EUR))
+                .add(income.get(IncomeSeries.OTHER_USD))
+                .subtract(inheritanceAmount);
+
         new PieChart(true).create(
                 "Income",
                 List.of(
-                        new PieItem(IncomeSeries.UNLP.getDisplayName(),
-                                income.get(IncomeSeries.UNLP).amount()),
-                        new PieItem("Despegar",
-                                income.get(IncomeSeries.DESPEGAR)
-                                        .add(income.get(IncomeSeries.DESPEGAR_SPLIT)).amount()),
-                        new PieItem(IncomeSeries.LIFIA.getDisplayName(),
-                                income.get(IncomeSeries.LIFIA).amount()),
+                        new PieItem(IncomeSeries.UNLP.getDisplayName(), unlp.amount()),
+                        new PieItem("Despegar", despegar.amount()),
+                        new PieItem(IncomeSeries.LIFIA.getDisplayName(), lifia.amount()),
                         new PieItem("Inheritance", inheritanceAmount.amount()),
                         new PieItem("Realized gains", pnl.realized().amount()),
                         new PieItem("Unrealized gains", pnl.unrealized().amount()),
-                        new PieItem("Other",
-                                income.get(IncomeSeries.OTHER_ARS)
-                                        .add(income.get(IncomeSeries.OTHER_EUR))
-                                        .add(income.get(IncomeSeries.OTHER_USD))
-                                        .subtract(inheritanceAmount).amount()
-                        )),
+                        new PieItem("Other", other.amount())),
                 "income-src");
+
+        new PieChart(true).create(
+                "Income by Type",
+                List.of(
+                        new PieItem("Income", unlp.add(despegar).add(lifia).amount()),
+                        new PieItem("Gifts", other.add(inheritanceAmount).amount()),
+                        new PieItem("Capital Gains", pnl.total().amount())),
+                "income-src-type");
     }
 
     public static record CommandArgument(String name, List<String> values) {

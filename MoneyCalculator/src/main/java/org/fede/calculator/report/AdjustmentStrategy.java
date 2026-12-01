@@ -41,13 +41,19 @@ public enum AdjustmentStrategy {
     AGUINALDO {
         @Override
         public MoneyAmount adjust(MoneyAmount amount) {
-            return amount.adjust(BigDecimal.valueOf(12), BigDecimal.valueOf(13));
+            return amount.adjust(BigDecimal.valueOf(12L), BigDecimal.valueOf(13));
         }
     },
     SEVERANCE {
         @Override
         public MoneyAmount adjust(MoneyAmount amount) {
             return Future.severance(amount).getTotal();
+        }
+    },
+    ONCEAYEAR {
+        @Override
+        public MoneyAmount adjust(MoneyAmount amount) {
+            return amount.adjust(BigDecimal.valueOf(12L), BigDecimal.ONE);
         }
     };
 
