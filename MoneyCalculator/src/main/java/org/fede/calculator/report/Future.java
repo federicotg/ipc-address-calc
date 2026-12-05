@@ -185,7 +185,7 @@ public class Future {
     }
 
     private static MoneyAmount salary() {
-        var salaryCashFlow = SeriesReader.read("flows.json", FLOWS_TR)
+        var salaryCashFlow = SeriesReader.read(SeriesReader.readEnvironment().getProperty("flows"), FLOWS_TR)
                 .stream().filter(cf -> cf.name.equals("Severance")).findFirst().get();
         return ForeignExchanges.getForeignExchange(salaryCashFlow.currency, USD)
                 .exchange(

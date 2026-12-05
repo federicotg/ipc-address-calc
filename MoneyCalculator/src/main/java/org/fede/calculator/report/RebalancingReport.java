@@ -93,6 +93,12 @@ public class RebalancingReport {
             EIMI, List.of(EIMI, EMIM)
     ));
 
+    private static final Map<Currency, Currency> EUR_SYMBOLS = Map.of(
+            CSPX, SXR8,
+            RTWO, RTWOE,
+            EIMI, EMIM
+    );
+
     public static RebalancingReport equity(Format format, Series series, Console console) {
         return new RebalancingReport(format, series, console, new EnumMap<>(Map.of(
                 CSPX, BigDecimal.valueOf(65l).movePointLeft(2),
@@ -493,7 +499,9 @@ public class RebalancingReport {
         i.setComment(USD == transactionCurrency ? "lse" : "gettex");
         i.setType(InvestmentType.ETF);
         var asset = new InvestmentAsset();
-        asset.setCurrency(investmentCurr);
+        asset.setCurrency(transactionCurrency == Currency.EUR
+                ? EUR_SYMBOLS.getOrDefault(investmentCurr, investmentCurr)
+                : investmentCurr);
         asset.setAmount(quantity);
         i.setInvestment(asset);
         return i;
