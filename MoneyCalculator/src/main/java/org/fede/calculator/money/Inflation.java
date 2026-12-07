@@ -18,6 +18,7 @@ package org.fede.calculator.money;
 
 import java.time.LocalDate;
 import java.util.Optional;
+import org.fede.calculator.index.IndexSeries;
 import org.fede.calculator.money.series.Investment;
 import org.fede.calculator.money.series.InvestmentEvent;
 import org.fede.calculator.money.series.MoneyAmountSeries;
@@ -114,20 +115,10 @@ public interface Inflation extends Series {
         return UsdHolder.INSTANCE;
     }
 
-    static Inflation anses() {
-        return AnsesHolder.INSTANCE;
-    }
-
     final class UsdHolder {
 
         static final Inflation INSTANCE
-                = new CPIInflation(SeriesReader.readIndexSeries("index/bls.json"), Currency.USD);
-    }
-
-    final class AnsesHolder {
-
-        static final Inflation INSTANCE
-                = new CPIInflation(SeriesReader.readIndexSeries("index/anses.json"), Currency.ARS);
+                = new CPIInflation(SeriesReader.readIndexSeries(IndexSeries.BLS.getResourceName()), Currency.USD);
     }
 
 }

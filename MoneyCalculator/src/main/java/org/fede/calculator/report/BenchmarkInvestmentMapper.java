@@ -22,6 +22,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import org.fede.calculator.index.IndexSeries;
 import org.fede.calculator.money.Currency;
 import org.fede.calculator.money.ForeignExchanges;
 import org.fede.calculator.money.MathConstants;
@@ -42,7 +43,7 @@ import tools.jackson.core.type.TypeReference;
 public class BenchmarkInvestmentMapper implements Function<Investment, Investment> {
 
     private static final Map<Currency, List<SeenPrice>> SP = SeriesReader.read(
-            "index/seen-prices.json",
+            IndexSeries.SEEN_PRICES.getResourceName(),
             new TypeReference<Map<Currency, List<SeenPrice>>>() {
     });
 
