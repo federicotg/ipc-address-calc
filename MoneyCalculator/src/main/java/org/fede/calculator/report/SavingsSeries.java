@@ -58,6 +58,17 @@ public enum SavingsSeries {
         return seriesName;
     }
 
+    public String getDescription() {
+        return assetClass.name();
+    }
+
+    /**
+     * Path relative to the app-resources root, e.g. {@code saving/ahorros-cspx.json}.
+     */
+    public String getResourceName() {
+        return "saving/" + seriesName + ".json";
+    }
+
     public AssetClass getAssetClass() {
         return assetClass;
     }

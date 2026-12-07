@@ -62,15 +62,21 @@ public class UpdateIndexSeries {
             final var dryRun = Boolean.parseBoolean(params.getOrDefault("dry-run", "false"));
             final var manual = Optional.ofNullable(params.get("value"))
                     .map(v -> new BigDecimal(v.strip().replace(",", "")));
-            final List<String> names = Optional.ofNullable(params.get("series"))
-                    .map(s -> Arrays.stream(s.split(",")).map(String::strip).filter(x -> !x.isEmpty()).toList())
-                    .orElseGet(() -> List.copyOf(sources.keySet()));
+            final List<IndexSeries> seriesList = Optional.ofNullable(params.get("series"))
+                    .map(s -> Arrays.stream(s.split(","))
+                    .map(String::strip)
+                    .filter(x -> !x.isEmpty())
+                    .map(IndexSeries::fromSeriesName)
+                    .toList())
+                    .orElseGet(() -> sources.keySet().stream()
+                    .map(IndexSeries::fromSeriesName)
+                    .toList());
 
-            if (names.isEmpty()) {
+            if (seriesList.isEmpty()) {
                 console.appendLine("error: provide series=A,B or configure sources.json");
                 return;
             }
-            if (manual.isPresent() && names.size() != 1) {
+            if (manual.isPresent() && seriesList.size() != 1) {
                 console.appendLine("error: value= requires exactly one series");
                 return;
             }
@@ -79,15 +85,15 @@ public class UpdateIndexSeries {
             final var updater = new IndexSeriesUpdater(repo, sources, this.clientSupplier.get());
 
             try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-                final var futures = names.stream()
-                        .map(name -> executor.submit(() -> updater.update(name, date, manual, dryRun)))
+                final var futures = seriesList.stream()
+                        .map(series -> executor.submit(() -> updater.update(series, date, manual, dryRun)))
                         .toList();
 
-                for (int i = 0; i < names.size(); i++) {
+                for (int i = 0; i < seriesList.size(); i++) {
                     try {
                         print(futures.get(i).get());
                     } catch (ExecutionException e) {
-                        console.appendLine("series: " + names.get(i),
+                        console.appendLine("series: " + seriesList.get(i).getSeriesName(),
                                 "error: " + describe(e.getCause()),
                                 "");
                     }
@@ -102,7 +108,7 @@ public class UpdateIndexSeries {
     }
 
     private void print(IndexSeriesUpdater.Result r) {
-        console.appendLine("series: " + r.series());
+        console.appendLine("series: " + r.series().getSeriesName());
         console.appendLine("target_month: %d-%02d".formatted(r.month().getYear(), r.month().getMonthValue()));
         console.appendLine("source: " + r.source());
         console.appendLine("action: " + r.action().name().toLowerCase());

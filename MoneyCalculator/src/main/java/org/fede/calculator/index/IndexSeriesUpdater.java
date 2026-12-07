@@ -29,7 +29,6 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -49,7 +48,7 @@ public class IndexSeriesUpdater {
     }
 
     public record Result(
-            String series,
+            IndexSeries series,
             YearMonth month,
             String source,
             Action action,
@@ -59,8 +58,6 @@ public class IndexSeriesUpdater {
             boolean written) {
 
     }
-
-    private static final Pattern SERIES_NAME = Pattern.compile("[\\w.\\-]+");
 
     private static final TypeReference<Map<String, QuoteSource.Config>> SOURCES_TR = new TypeReference<>() {
     };
@@ -95,13 +92,10 @@ public class IndexSeriesUpdater {
      * @param manualValue when present it is written instead of fetching a
      * quote.
      */
-    public Result update(String series, LocalDate date, Optional<BigDecimal> manualValue, boolean dryRun)
+    public Result update(IndexSeries series, LocalDate date, Optional<BigDecimal> manualValue, boolean dryRun)
             throws IOException, InterruptedException {
 
-        if (!SERIES_NAME.matcher(series).matches()) {
-            throw new IllegalArgumentException("Invalid series name: " + series);
-        }
-        final var target = this.repo.resolve("index").resolve(series + ".json");
+        final var target = this.repo.resolve(series.relativePath());
         if (!Files.exists(target)) {
             throw new IOException("missing target file: " + target);
         }
@@ -112,9 +106,9 @@ public class IndexSeriesUpdater {
             value = manualValue.get();
             sourceDescription = "manual";
         } else {
-            final var config = this.sources.get(series);
+            final var config = this.sources.get(series.getSeriesName());
             if (config == null) {
-                throw new IllegalArgumentException("No quote source configured for " + series);
+                throw new IllegalArgumentException("No quote source configured for " + series.getSeriesName());
             }
             final var source = config.toSource();
             value = QuoteExtractors.extract(source, this.fetchJson(source.url()));

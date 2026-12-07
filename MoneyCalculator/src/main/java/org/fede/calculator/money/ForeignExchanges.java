@@ -19,9 +19,12 @@ package org.fede.calculator.money;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
+import org.fede.calculator.index.IndexSeries;
 import org.fede.calculator.money.series.IndexSeriesSupport;
 import org.fede.calculator.money.series.Investment;
 import org.fede.calculator.money.series.InvestmentAsset;
@@ -30,6 +33,7 @@ import org.fede.calculator.money.series.InvestmentType;
 import org.fede.calculator.money.series.SeriesReader;
 import java.time.YearMonth;
 import java.util.EnumMap;
+import org.fede.util.Pair;
 import static org.fede.calculator.money.Currency.*;
 
 /**
@@ -64,7 +68,7 @@ public class ForeignExchanges {
     private static final Map<FromTo, ForeignExchange> DIRECT_FOREIGN_EXCHANGES;
 
     public static final ForeignExchange USD_ARS = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/peso-dolar-libre.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.PESO_DOLAR_LIBRE.getResourceName()),
             USD,
             ARS);
 
@@ -72,12 +76,12 @@ public class ForeignExchanges {
             () -> IndexSeriesSupport.CONSTANT_SERIES, USD, LETE);
 
     public static final ForeignExchange USD_EUR = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/USD-EUR.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.USD_EUR.getResourceName()),
             EUR,
             USD);
 
     public static final ForeignExchange USD_DAI = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/USD-DAI.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.USD_DAI.getResourceName()),
             DAI,
             USD);
 
@@ -87,51 +91,51 @@ public class ForeignExchanges {
             ARS);
 
     public static final ForeignExchange ARS_CONAAFA = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/CONAAFA_AR-peso.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.CONAAFA_AR_PESO.getResourceName()),
             CONAAFA, ARS);
 
     public static final ForeignExchange ARS_CONBALA = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/CONBALA_AR-peso.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.CONBALA_AR_PESO.getResourceName()),
             CONBALA, ARS);
 
     public static final ForeignExchange ARS_CAPLUSA = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/CAPLUSA_AR-peso.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.CAPLUSA_AR_PESO.getResourceName()),
             CAPLUSA, ARS);
 
     public static final ForeignExchange ARS_UVA = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/UVA-peso.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.UVA_PESO.getResourceName()),
             UVA, ARS);
 
     public static final ForeignExchange USD_AY24 = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/AY24-USD.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.AY24_USD.getResourceName()),
             AY24, USD);
 
     public static final ForeignExchange USD_CSPX = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/CSPX-USD.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.CSPX_USD.getResourceName()),
             CSPX, USD);
 
     public static final ForeignExchange USD_EIMI = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/EIMI-USD.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.EIMI_USD.getResourceName()),
             EIMI, USD);
 
     public static final ForeignExchange USD_XRSU = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/XRSU-USD.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.XRSU_USD.getResourceName()),
             XRSU, USD);
 
     public static final ForeignExchange USD_RTWO = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/RTWO-USD.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.RTWO_USD.getResourceName()),
             RTWO, USD);
 
     public static final ForeignExchange USD_XUSE = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/XUSE-USD.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.XUSE_USD.getResourceName()),
             XUSE, USD);
 
     public static final ForeignExchange USD_IWDA = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/IWDA-USD.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.IWDA_USD.getResourceName()),
             IWDA, USD);
 
     public static final ForeignExchange EUR_MEUD = new SimpleForeignExchange(
-            () -> SeriesReader.readIndexSeries("index/MEUD-EUR.json"),
+            () -> SeriesReader.readIndexSeries(IndexSeries.MEUD_EUR.getResourceName()),
             MEUD, EUR);
 
     private static void map(Map<FromTo, ForeignExchange> temporalMap, Currency from, Currency to, ForeignExchange fx) {
@@ -169,6 +173,19 @@ public class ForeignExchanges {
 
         DIRECT_FOREIGN_EXCHANGES = Collections.unmodifiableMap(temporalMap);
 
+    }
+
+    /**
+     * Currency pairs with a direct FX (both directions). Compound routes through
+     * an intermediate currency are not included.
+     */
+    public static List<Pair<Currency, Currency>> directExchangePairs() {
+        return DIRECT_FOREIGN_EXCHANGES.keySet().stream()
+                .filter(ft -> ft.from().ordinal() < ft.to().ordinal())
+                .map(ft -> Pair.of(ft.from(), ft.to()))
+                .sorted(Comparator.comparing((Pair<Currency, Currency> p) -> p.first().name())
+                        .thenComparing(p -> p.second().name()))
+                .toList();
     }
 
     public static BiFunction<MoneyAmount, YearMonth, MoneyAmount> getMoneyAmountForeignExchange(Currency from, Currency to) {

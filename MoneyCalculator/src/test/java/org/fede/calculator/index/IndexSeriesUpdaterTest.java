@@ -33,7 +33,7 @@ class IndexSeriesUpdaterTest {
     @BeforeEach
     void setUp() throws IOException {
         Files.createDirectories(repo.resolve("index"));
-        file = repo.resolve("index").resolve("TEST-USD.json");
+        file = repo.resolve(IndexSeries.CSPX_USD.relativePath());
         Files.writeString(file, ORIGINAL);
         // Never used: every test passes a manual value, so no request is sent.
         updater = new IndexSeriesUpdater(repo, Map.of(), HttpClient.newHttpClient());
@@ -41,7 +41,7 @@ class IndexSeriesUpdaterTest {
 
     @Test
     void updatesCurrentMonthKeepingDecimals() throws Exception {
-        final var result = updater.update("TEST-USD", LocalDate.of(2026, 11, 28),
+        final var result = updater.update(IndexSeries.CSPX_USD, LocalDate.of(2026, 11, 28),
                 Optional.of(new BigDecimal("790.126")), false);
 
         assertEquals(IndexSeriesUpdater.Action.UPDATED, result.action());
@@ -52,7 +52,7 @@ class IndexSeriesUpdaterTest {
 
     @Test
     void appendsMissingMonth() throws Exception {
-        final var result = updater.update("TEST-USD", LocalDate.of(2026, 12, 1),
+        final var result = updater.update(IndexSeries.CSPX_USD, LocalDate.of(2026, 12, 1),
                 Optional.of(new BigDecimal("800")), false);
 
         assertEquals(IndexSeriesUpdater.Action.APPENDED, result.action());
@@ -61,7 +61,7 @@ class IndexSeriesUpdaterTest {
 
     @Test
     void dryRunDoesNotWrite() throws Exception {
-        final var result = updater.update("TEST-USD", LocalDate.of(2026, 11, 28),
+        final var result = updater.update(IndexSeries.CSPX_USD, LocalDate.of(2026, 11, 28),
                 Optional.of(new BigDecimal("1")), true);
 
         assertEquals(false, result.written());
@@ -69,16 +69,18 @@ class IndexSeriesUpdaterTest {
     }
 
     @Test
-    void rejectsUnknownFileAndBadNames() {
+    void rejectsMissingFileAndUnknownSeries() {
         assertThrows(IOException.class,
-                () -> updater.update("NOPE", LocalDate.now(), Optional.of(BigDecimal.ONE), false));
+                () -> updater.update(IndexSeries.EIMI_USD, LocalDate.now(), Optional.of(BigDecimal.ONE), false));
         assertThrows(IllegalArgumentException.class,
-                () -> updater.update("../x", LocalDate.now(), Optional.of(BigDecimal.ONE), false));
+                () -> IndexSeries.fromSeriesName("../x"));
+        assertThrows(IllegalArgumentException.class,
+                () -> IndexSeries.fromSeriesName("NOPE"));
     }
 
     @Test
     void failsWithoutConfiguredSource() {
         assertThrows(IllegalArgumentException.class,
-                () -> updater.update("TEST-USD", LocalDate.now(), Optional.empty(), false));
+                () -> updater.update(IndexSeries.CSPX_USD, LocalDate.now(), Optional.empty(), false));
     }
 }

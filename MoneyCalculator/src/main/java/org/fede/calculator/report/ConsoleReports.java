@@ -346,6 +346,9 @@ public class ConsoleReports {
             case "routes" ->
                 () -> me.routes(args, "routes");
 
+            case "info" ->
+                new AppInfo(console, format, series)::print;
+
             case "balances" ->
                 new PPI(console, format, new SingleHttpClientSupplier())::balances;
 
@@ -433,6 +436,7 @@ public class ConsoleReports {
                 new CmdParam("lti"),
                 new CmdParam("bbpp-evo"),
                 new CmdParam("routes"),
+                new CmdParam("info"),
                 new CmdParam("help"),
                 new CmdParam("balances"),
                 new CmdParam("all-charts"),

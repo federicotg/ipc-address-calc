@@ -90,6 +90,22 @@ public enum SpendingSeries {
         return seriesName;
     }
 
+    public String getDescription() {
+        return name();
+    }
+
+    /**
+     * Path relative to the app-resources root, e.g. {@code expense/comida.json}.
+     * Synthetic series ({@link #INVESTMENTS}, {@link #UNCLASSIFIED}) have no file.
+     */
+    public String getResourceName() {
+        return "expense/" + seriesName + ".json";
+    }
+
+    public boolean isFileBacked() {
+        return this != INVESTMENTS && this != UNCLASSIFIED;
+    }
+
     public int getAverageMonths() {
         return averageMonths;
     }

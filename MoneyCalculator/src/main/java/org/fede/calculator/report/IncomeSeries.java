@@ -48,6 +48,17 @@ public enum IncomeSeries {
         return displayName;
     }
 
+    public String getDescription() {
+        return displayName;
+    }
+
+    /**
+     * Path relative to the app-resources root, e.g. {@code income/lifia.json}.
+     */
+    public String getResourceName() {
+        return "income/" + seriesName + ".json";
+    }
+
     public boolean isRegular() {
         return regular;
     }
