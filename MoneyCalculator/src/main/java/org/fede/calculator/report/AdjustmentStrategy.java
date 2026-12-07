@@ -41,7 +41,7 @@ public enum AdjustmentStrategy {
     AGUINALDO {
         @Override
         public MoneyAmount adjust(MoneyAmount amount) {
-            return amount.adjust(BigDecimal.valueOf(12L), BigDecimal.valueOf(13));
+            return amount.adjust(MONTHS_IN_A_YEAR, SALARIES_IN_A_YEAR);
         }
     },
     SEVERANCE {
@@ -53,9 +53,12 @@ public enum AdjustmentStrategy {
     ONCEAYEAR {
         @Override
         public MoneyAmount adjust(MoneyAmount amount) {
-            return amount.adjust(BigDecimal.valueOf(12L), BigDecimal.ONE);
+            return amount.adjust(MONTHS_IN_A_YEAR, BigDecimal.ONE);
         }
     };
+
+    private static final BigDecimal MONTHS_IN_A_YEAR = BigDecimal.valueOf(12L);
+    private static final BigDecimal SALARIES_IN_A_YEAR = BigDecimal.valueOf(13L);
 
     public abstract MoneyAmount adjust(MoneyAmount amount);
 }
