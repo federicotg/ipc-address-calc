@@ -71,8 +71,6 @@ public class Series {
 
     private MoneyAmountSeries realNetSavingsByCashFlow;
 
-    private MoneyAmountSeries realNetSavingsByQuantityChange;
-
     private MoneyAmountSeries realIncome;
     private MoneyAmountSeries realRegularIncome;
 
@@ -247,14 +245,6 @@ public class Series {
             this.realNetSavingsByCashFlow.setName("Real Net Savings");
         }
         return this.realNetSavingsByCashFlow;
-    }
-
-    public MoneyAmountSeries realNetSavingsByQuantityChange() {
-        if (this.realNetSavingsByQuantityChange == null) {
-            this.realNetSavingsByQuantityChange = this.realNetSavingsFromQuantityChange(s -> true);
-            this.realNetSavingsByQuantityChange.setName("Real Net Savings (quantity change)");
-        }
-        return this.realNetSavingsByQuantityChange;
     }
 
     private MoneyAmountSeries realNetSavingsFromQuantityChange(Predicate<SavingsSeries> filter) {

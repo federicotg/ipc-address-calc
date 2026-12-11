@@ -17,7 +17,7 @@
 package org.fede.calculator.money;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.Map;
 
 /**
@@ -26,7 +26,7 @@ import java.util.Map;
  */
 public record MoneyAmount(BigDecimal amount, Currency currency) {
 
-    private static final Map<Currency, MoneyAmount> ZERO_AMOUNTS = HashMap.newHashMap(Currency.values().length);
+    private static final Map<Currency, MoneyAmount> ZERO_AMOUNTS = new EnumMap<>(Currency.class);
 
     public static MoneyAmount zero(Currency currency) {
         return ZERO_AMOUNTS.computeIfAbsent(currency, c -> new MoneyAmount(BigDecimal.ZERO, c));

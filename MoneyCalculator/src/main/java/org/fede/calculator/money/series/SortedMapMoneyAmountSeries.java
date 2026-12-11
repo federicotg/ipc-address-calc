@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.SequencedMap;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
+import java.util.function.BinaryOperator;
 import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 import org.fede.calculator.money.Currency;
@@ -104,16 +105,27 @@ public class SortedMapMoneyAmountSeries extends MoneyAmountSeriesSupport {
 
     @Override
     public MoneyAmountSeries add(final MoneyAmountSeries o) {
-        SortedMapMoneyAmountSeries other = (SortedMapMoneyAmountSeries) o;
-        if (other.getCurrency() != this.getCurrency()) {
-            return this.exchangeInto(Currency.USD)
-                    .add(other.exchangeInto(Currency.USD));
+        return this.merge(o, MoneyAmount::add);
+    }
+
+    @Override
+    public MoneyAmountSeries subtract(final MoneyAmountSeries o) {
+        return this.merge(o, MoneyAmount::subtract);
+    }
+
+    private MoneyAmountSeries merge(MoneyAmountSeries o, BinaryOperator<MoneyAmount> op) {
+        if (o.getCurrency() != this.getCurrency()) {
+            return ((SortedMapMoneyAmountSeries) this.exchangeInto(Currency.USD))
+                    .merge(o.exchangeInto(Currency.USD), op);
         }
 
-        var answer = this.createNew();
+        final var answer = this.createNew();
+        final var zero = MoneyAmount.zero(this.getCurrency());
 
-        var i = this.values.entrySet().iterator();
-        var j = other.values.entrySet().iterator();
+        final SortedMapMoneyAmountSeries other = (SortedMapMoneyAmountSeries) o;
+        
+        final var i = this.values.entrySet().iterator();
+        final var j = other.values.entrySet().iterator();
 
         Map.Entry<YearMonth, MoneyAmount> a = i.hasNext() ? i.next() : null;
         Map.Entry<YearMonth, MoneyAmount> b = j.hasNext() ? j.next() : null;
@@ -121,7 +133,7 @@ public class SortedMapMoneyAmountSeries extends MoneyAmountSeriesSupport {
         while (a != null || b != null) {
 
             if (a == null) {
-                answer.putAmount(b.getKey(), b.getValue());
+                answer.putAmount(b.getKey(), op.apply(zero, b.getValue()));
                 b = j.hasNext() ? j.next() : null;
 
             } else if (b == null) {
@@ -136,14 +148,11 @@ public class SortedMapMoneyAmountSeries extends MoneyAmountSeriesSupport {
                     a = i.hasNext() ? i.next() : null;
 
                 } else if (comparison > 0) {
-                    answer.putAmount(b.getKey(), b.getValue());
+                    answer.putAmount(b.getKey(), op.apply(zero, b.getValue()));
                     b = j.hasNext() ? j.next() : null;
 
                 } else {
-                    answer.putAmount(
-                            a.getKey(),
-                            a.getValue().add(b.getValue())
-                    );
+                    answer.putAmount(a.getKey(), op.apply(a.getValue(), b.getValue()));
 
                     a = i.hasNext() ? i.next() : null;
                     b = j.hasNext() ? j.next() : null;
