@@ -39,6 +39,7 @@ import java.util.Comparator;
 import static java.util.Comparator.comparing;
 import static java.util.Comparator.naturalOrder;
 import static java.util.Comparator.reverseOrder;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -95,6 +96,9 @@ public class Investments {
 
     private static final MoneyAmount ZERO_USD = MoneyAmount.zero(USD);
 
+    private static final Predicate<Investment> ALL_INVESTMENTS = i -> true;
+    private static final Predicate<Investment> ETF_INVESTMENTS = Investment::isETF;
+
     private final Comparator<Investment> comparator = comparing(Investment::getInitialDate, naturalOrder());
 
     public static final Map<Currency, String> ETF_NAME = new EnumMap<>(
@@ -142,6 +146,9 @@ public class Investments {
     private final Bar bar;
     private final Series series;
     private final CashInvestmentBuilder cashInvestments;
+
+    private MoneyAmountSeries realPortfolioAll;
+    private MoneyAmountSeries realPortfolioEtf;
 
     public Investments(Console console, Format format, Bar bar, Series series) {
         this.console = console;
@@ -531,7 +538,7 @@ public class Investments {
 
         if (!cagr) {
 
-            final var investments = this.portfolioValue(false, i -> true);
+            final var investments = this.portfolioValue(false, ALL_INVESTMENTS);
 
             final var uninvested = savings.map((ym, ma) -> ma.subtract(investments.getAmountOrElseZero(ym)));
 
@@ -1209,27 +1216,28 @@ public class Investments {
 
         //this.etfCompositionChart();
 
+        final var etfPortfolio = this.portfolioValue(false, ETF_INVESTMENTS);
+        final var allPortfolio = this.portfolioValue(false, ALL_INVESTMENTS);
+
         new TimeSeriesChart(new ChartStyle(ValueFormat.CURRENCY, Scale.LOG))
                 .create("ETF Real Growth",
                         List.of(
-                                this.accumulatedNetContributions(false, Investment::isETF),
-                                this.portfolioValue(false, Investment::isETF)),
+                                this.accumulatedNetContributions(false, ETF_INVESTMENTS),
+                                etfPortfolio),
                         "growth-etf-real");
 
-        final var realContributions = this.accumulatedNetContributions(false, i -> true);
+        final var realContributions = this.accumulatedNetContributions(false, ALL_INVESTMENTS);
 
         new TimeSeriesChart()
                 .create("Investments Real Growth",
                         List.of(
                                 realContributions,
-                                this.portfolioValue(false, i -> true)),
+                                allPortfolio),
                         "growth-all-real");
 
         final var savings = this.series.realSavings();
 
-        final var investments = this.portfolioValue(false, i -> true);
-
-        final var uninvested = savings.map((ym, ma) -> ma.subtract(investments.getAmountOrElseZero(ym)));
+        final var uninvested = savings.map((ym, ma) -> ma.subtract(allPortfolio.getAmountOrElseZero(ym)));
         uninvested.setName("Cash");
 
         final var income = new Accumulator().sum(this.series.realIncome());
@@ -1237,7 +1245,7 @@ public class Investments {
         new TimeSeriesChart().create("Real Income, Savings & Investments",
                 List.of(
                         savings,
-                        investments,
+                        allPortfolio,
                         income,
                         uninvested),
                 "savings-investments-real");
@@ -1251,7 +1259,7 @@ public class Investments {
         final var savedIncomePercent = savings.map((ym, s) -> s.adjust(income.getAmount(ym).amount(), ONE));
         savedIncomePercent.setName("% Saved of all Income");
 
-        final var investments = this.portfolioValue(false, i -> true);
+        final var investments = this.portfolioValue(false, ALL_INVESTMENTS);
 
         final var cashSavingsPercent = savings
                 .map((ym, ma) -> ma
@@ -1268,24 +1276,22 @@ public class Investments {
 
     public void investmentsByClassChart() {
 
-        final var localUSDBonds = List.of(USD, LETE, AY24, CONBALA);
-        final var localARSBonds = List.of(ARS, CAPLUSA, LECAP, UVA);
-        final var localStocks = List.of(CONAAFA);
-        final var globalStocks = etfCurrencies;
+        final var groups = List.of(
+                Pair.of("Local USD Bonds", List.of(USD, LETE, AY24, CONBALA)),
+                Pair.of("Local ARS Bonds", List.of(ARS, CAPLUSA, LECAP, UVA)),
+                Pair.of("Local Stocks", List.of(CONAAFA)),
+                Pair.of("Global Stocks", etfCurrencies));
 
         final var savings = this.series.realSavings();
-
-        final var investments = this.portfolioValue(false, i -> true);
+        final var investments = this.portfolioValue(false, ALL_INVESTMENTS);
 
         final var cash = savings.map((ym, ma) -> ma.subtract(investments.getAmountOrElseZero(ym)));
         cash.setName("Cash");
 
-        final var ss = List.of(
-                this.currencyInvestment("Local USD Bonds", localUSDBonds),
-                this.currencyInvestment("Local ARS Bonds", localARSBonds),
-                this.currencyInvestment("Local Stocks", localStocks),
-                this.currencyInvestment("Global Stocks", globalStocks),
-                cash);
+        final var byClass = this.portfolioValueByCurrencyGroups(false, groups);
+        final var ss = new ArrayList<MoneyAmountSeries>(byClass.size() + 1);
+        ss.addAll(byClass);
+        ss.add(cash);
 
         new StackedTimeSeriesChart()
                 .create("Real Investments by Currency (Grouped)",
@@ -1309,7 +1315,7 @@ public class Investments {
 
         final var costs = this.accumulatedEtfCosts();
         final var invested = this.etfNetInvested();
-        final var portfolio = this.portfolioValue(false, Investment::isETF);
+        final var portfolio = this.portfolioValue(false, ETF_INVESTMENTS);
 
         final var gains = new SortedMapMoneyAmountSeries(USD, "Gains");
         invested.forEach((ym, basis)
@@ -1409,7 +1415,78 @@ public class Investments {
 
     }
 
+    private List<MoneyAmountSeries> portfolioValueByCurrencyGroups(
+            boolean nominal,
+            List<Pair<String, List<Currency>>> groups) {
+
+        final var currencyToGroup = new HashMap<Currency, Integer>();
+        for (int i = 0; i < groups.size(); i++) {
+            for (var currency : groups.get(i).second()) {
+                currencyToGroup.put(currency, i);
+            }
+        }
+
+        final var seriesList = groups.stream()
+                .map(g -> new SortedMapMoneyAmountSeries(USD, g.first()))
+                .toList();
+
+        final var investments = this.series.getInvestments();
+        final var start = investments.stream()
+                .filter(i -> currencyToGroup.containsKey(i.getCurrency()))
+                .map(Investment::getIn)
+                .map(InvestmentEvent::getDate)
+                .map(YearMonth::from)
+                .min(YearMonth::compareTo)
+                .orElseGet(YearMonth::now);
+
+        final var end = Inflation.usdInflation().getTo();
+        final var monthTotals = new MoneyAmount[groups.size()];
+
+        for (YearMonth ym = start; ym.compareTo(end) <= 0; ym = ym.plusMonths(1)) {
+            Arrays.fill(monthTotals, ZERO_USD);
+            final var moment = ym.atEndOfMonth();
+
+            for (var investment : investments) {
+                final Integer groupIndex = currencyToGroup.get(investment.getCurrency());
+                if (groupIndex == null || !investment.isCurrent(moment)) {
+                    continue;
+                }
+                var amount = investment.getInvestment().getMoneyAmount();
+                amount = ForeignExchanges.getForeignExchange(amount.currency(), USD)
+                        .exchange(amount, USD, moment);
+                if (!nominal) {
+                    amount = Inflation.usdInflation().adjust(amount, ym, end);
+                }
+                monthTotals[groupIndex] = monthTotals[groupIndex].add(amount);
+            }
+
+            for (int i = 0; i < seriesList.size(); i++) {
+                seriesList.get(i).putAmount(ym, monthTotals[i]);
+            }
+        }
+
+        return List.copyOf(seriesList);
+    }
+
     private MoneyAmountSeries portfolioValue(boolean nominal, Predicate<Investment> filter) {
+        if (!nominal) {
+            if (filter == ALL_INVESTMENTS) {
+                if (this.realPortfolioAll == null) {
+                    this.realPortfolioAll = this.computePortfolioValue(false, ALL_INVESTMENTS);
+                }
+                return this.realPortfolioAll;
+            }
+            if (filter == ETF_INVESTMENTS) {
+                if (this.realPortfolioEtf == null) {
+                    this.realPortfolioEtf = this.computePortfolioValue(false, ETF_INVESTMENTS);
+                }
+                return this.realPortfolioEtf;
+            }
+        }
+        return this.computePortfolioValue(nominal, filter);
+    }
+
+    private MoneyAmountSeries computePortfolioValue(boolean nominal, Predicate<Investment> filter) {
 
         final var start = this.series.getInvestments()
                 .stream()

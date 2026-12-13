@@ -28,9 +28,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import org.fede.calculator.chart.ChartSeriesMapper;
 import org.fede.calculator.chart.ChartStyle;
 import org.fede.calculator.chart.Scale;
 import org.fede.calculator.chart.StackedTimeSeriesChart;
+import org.fede.calculator.chart.TimeSeriesChart;
 import org.fede.calculator.chart.ValueFormat;
 import org.fede.calculator.money.Currency;
 import static org.fede.calculator.money.Currency.USD;
@@ -323,6 +325,70 @@ public class Future {
                                 map.get(ExpenseTier.LUXURY)),
                         "spending-retirement");
 
+    }
+
+    /**
+     * Cash balance from {@link YearMonth#now()} onward: starting cash plus
+     * positive future cash flows, minus a fixed monthly deployment into
+     * non-cash assets ({@code cash.monthly.invest}), never below zero.
+     */
+    public void projectedCashChart() {
+        final var series = this.projectedCash();
+        final var endExclusive = series.getTo().plusMonths(1);
+        new TimeSeriesChart(new ChartStyle(ValueFormat.CURRENCY, Scale.LINEAR))
+                .createFromTimeSeries(
+                        "Projected Cash",
+                        List.of(ChartSeriesMapper.asTimeSeries(series, endExclusive)),
+                        USD,
+                        "cash-projected");
+    }
+
+    public MoneyAmountSeries projectedCash() {
+        final var now = YearMonth.now();
+        final var monthlyInvest = SeriesReader.readUSD("cash.monthly.invest");
+        final var positiveFlows = usdFlows().stream()
+                .filter(cf -> cf.amount().signum() > 0)
+                .toList();
+        final var lastInflow = positiveFlows.stream()
+                .map(CashFlow::end)
+                .max(Comparator.naturalOrder())
+                .orElse(now);
+
+        final var result = new SortedMapMoneyAmountSeries(USD, "Projected Cash");
+        var cash = LastAmounts.lastCashUSD(now);
+        var lastWithCash = cash.isZero() ? null : now;
+        result.putAmount(now, cash);
+
+        for (var ym = now.plusMonths(1); ; ym = ym.plusMonths(1)) {
+            cash = cash.add(positiveInflow(positiveFlows, ym));
+            if (!cash.isZero()) {
+                cash = cash.subtract(monthlyInvest).max(ZERO_USD);
+            }
+            result.putAmount(ym, cash);
+            if (!cash.isZero()) {
+                lastWithCash = ym;
+            }
+            if (!ym.isBefore(lastInflow) && (cash.isZero() || monthlyInvest.isZero())) {
+                break;
+            }
+        }
+
+        if (lastWithCash == null || lastWithCash.equals(result.getTo())) {
+            return result;
+        }
+
+        final var trimmed = new SortedMapMoneyAmountSeries(USD, "Projected Cash");
+        for (var ym = result.getFrom(); !ym.isAfter(lastWithCash); ym = ym.plusMonths(1)) {
+            trimmed.putAmount(ym, result.getAmount(ym));
+        }
+        return trimmed;
+    }
+
+    private static MoneyAmount positiveInflow(List<CashFlow> positiveFlows, YearMonth ym) {
+        return positiveFlows.stream()
+                .filter(cf -> !ym.isBefore(cf.start()) && !ym.isAfter(cf.end()))
+                .map(cf -> new MoneyAmount(cf.amount(), USD))
+                .reduce(ZERO_USD, MoneyAmount::add);
     }
 
 }

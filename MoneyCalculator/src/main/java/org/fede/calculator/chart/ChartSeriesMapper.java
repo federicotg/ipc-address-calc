@@ -19,6 +19,7 @@ package org.fede.calculator.chart;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import org.fede.calculator.money.series.MoneyAmountSeries;
 import org.jfree.data.time.Day;
 import org.jfree.data.time.TimeSeries;
@@ -30,27 +31,29 @@ import org.jfree.data.time.TimeTableXYDataset;
  */
 public class ChartSeriesMapper {
 
+    private static final ConcurrentHashMap<YearMonth, Day> DAY_BY_MONTH = new ConcurrentHashMap<>();
+
     public static TimeSeries asTimeSeries(List<TimeSeriesDatapoint> series, String name) {
         final TimeSeries ts = new TimeSeries(name);
-        final var nextMonth = YearMonth.now().plusMonths(1);
+        final var seriesEndExclusive = seriesEndExclusive();
         for (var dp : series) {
-            if (dp.ym().isBefore(nextMonth)) {
-                ts.add(day(dp.ym().atEndOfMonth()), dp.value());
+            if (dp.ym().isBefore(seriesEndExclusive)) {
+                ts.add(day(dp.ym()), dp.value());
             }
         }
         return ts;
     }
 
     public static TimeSeries asTimeSeries(MoneyAmountSeries series) {
-        return asTimeSeries(series, YearMonth.now());
+        return asTimeSeries(series, seriesEndExclusive());
     }
 
-    public static TimeSeries asTimeSeries(MoneyAmountSeries series, YearMonth seriesEnd) {
+    public static TimeSeries asTimeSeries(MoneyAmountSeries series, YearMonth seriesEndExclusive) {
 
         final TimeSeries ts = new TimeSeries(series.getName());
         series.forEach((ym, ma) -> {
-            if (ym.isBefore(seriesEnd)) {
-                ts.add(day(ym.atEndOfMonth()), ma.amount());
+            if (ym.isBefore(seriesEndExclusive)) {
+                ts.add(day(ym), ma.amount());
             }
         });
         return ts;
@@ -58,22 +61,38 @@ public class ChartSeriesMapper {
 
     public static TimeTableXYDataset asTimeTableXYDataset(List<MoneyAmountSeries> series) {
         var dataset = new TimeTableXYDataset();
-        final var nextMonth = YearMonth.now();
+        final var seriesEndExclusive = seriesEndExclusive();
 
         for (var s : series) {
             s.forEach((ym, ma) -> {
-                if (ym.isBefore(nextMonth)) {
-                    dataset.add(day(ym.atEndOfMonth()), ma.amount(), s.getName(), false);
+                if (ym.isBefore(seriesEndExclusive)) {
+                    dataset.add(day(ym), ma.amount(), s.getName(), false);
                 }
-            }
-            );
+            });
         }
 
         return dataset;
     }
 
-    private static Day day(LocalDate d) {
-        return new Day(d.getDayOfMonth(), d.getMonthValue(), d.getYear());
+    /**
+     * End-of-month Day for a YearMonth, cached for reuse across charts.
+     */
+    public static Day day(YearMonth ym) {
+        return DAY_BY_MONTH.computeIfAbsent(
+                ym,
+                key -> new Day(key.lengthOfMonth(), key.getMonthValue(), key.getYear()));
+    }
+
+    /**
+     * Day for an arbitrary date (e.g. purchase labels). Not cached by month.
+     */
+    public static Day day(LocalDate date) {
+        return new Day(date.getDayOfMonth(), date.getMonthValue(), date.getYear());
+    }
+
+    private static YearMonth seriesEndExclusive() {
+        // Include the current month: points with ym.isBefore(now + 1 month).
+        return YearMonth.now().plusMonths(1);
     }
 
 }

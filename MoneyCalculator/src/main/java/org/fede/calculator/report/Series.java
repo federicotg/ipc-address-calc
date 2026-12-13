@@ -76,6 +76,9 @@ public class Series {
 
     private MoneyAmountSeries realExpense;
 
+    private MoneyAmountSeries nominalSavings;
+    private MoneyAmountSeries realSavings;
+
     public List<Investment> getInvestments() {
         if (this.investments == null) {
             this.investments = SeriesReader.read("investments.json", TR);
@@ -340,12 +343,14 @@ public class Series {
     }
 
     public MoneyAmountSeries nominalSavings() {
-        final var series = Arrays.stream(SavingsSeries.values())
-                .map(this::asNominalSavingsSeries)
-                .reduce(MoneyAmountSeries::add)
-                .orElseThrow();
-        series.setName("Nominal Savings");
-        return series;
+        if (this.nominalSavings == null) {
+            this.nominalSavings = Arrays.stream(SavingsSeries.values())
+                    .map(this::asNominalSavingsSeries)
+                    .reduce(MoneyAmountSeries::add)
+                    .orElseThrow();
+            this.nominalSavings.setName("Nominal Savings");
+        }
+        return this.nominalSavings;
     }
 
     public MoneyAmount currentSavingsUSD() {
@@ -353,12 +358,14 @@ public class Series {
     }
 
     public MoneyAmountSeries realSavings() {
-        final var series = Arrays.stream(SavingsSeries.values())
-                .map(this::asRealSavingsSeries)
-                .reduce(MoneyAmountSeries::add)
-                .orElseThrow();
-        series.setName("Real Savings");
-        return series;
+        if (this.realSavings == null) {
+            this.realSavings = Arrays.stream(SavingsSeries.values())
+                    .map(this::asRealSavingsSeries)
+                    .reduce(MoneyAmountSeries::add)
+                    .orElseThrow();
+            this.realSavings.setName("Real Savings");
+        }
+        return this.realSavings;
     }
 
     public MoneyAmountSeries realSavings(AssetClass type) {
