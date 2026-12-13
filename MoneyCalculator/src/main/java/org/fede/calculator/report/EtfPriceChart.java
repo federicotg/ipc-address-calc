@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import static java.util.stream.Collectors.groupingBy;
+import org.fede.calculator.chart.ChartSeriesMapper;
 import org.fede.calculator.chart.ChartStyle;
 import org.fede.calculator.chart.Scale;
 import org.fede.calculator.chart.TimeSeriesChart;
@@ -32,7 +33,6 @@ import org.fede.calculator.money.ForeignExchanges;
 import org.fede.calculator.money.MathConstants;
 import org.fede.calculator.money.MoneyAmount;
 import org.fede.calculator.money.series.Investment;
-import org.jfree.data.time.Day;
 import org.jfree.data.time.TimeSeries;
 
 /**
@@ -55,7 +55,7 @@ public class EtfPriceChart {
         for (var ym = fx.getFrom(); !ym.isAfter(fx.getTo()); ym = ym.plusMonths(1)) {
             if (fx.hasRate(ym)) {
                 var usd = fx.exchange(oneShare, USD, ym);
-                prices.add(day(ym.atEndOfMonth()), usd.amount());
+                prices.add(ChartSeriesMapper.day(ym), usd.amount());
             }
         }
 
@@ -87,7 +87,7 @@ public class EtfPriceChart {
             }
             labels.put(date, quantity.stripTrailingZeros().toPlainString());
 
-            var period = day(date);
+            var period = ChartSeriesMapper.day(date);
             if (prices.getDataItem(period) == null) {
                 var usd = buys.stream()
                         .map(investment -> investment.getIn().getMoneyAmount(USD).amount())
@@ -96,10 +96,6 @@ public class EtfPriceChart {
             }
         }
         return labels;
-    }
-
-    private static Day day(LocalDate date) {
-        return new Day(date.getDayOfMonth(), date.getMonthValue(), date.getYear());
     }
 
 }

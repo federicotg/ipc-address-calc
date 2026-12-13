@@ -355,6 +355,9 @@ public class ConsoleReports {
             case "cash" ->
                 new PPI(console, format, new SingleHttpClientSupplier())::cashBalance;
 
+            case "cash-proj" ->
+                () -> new Future(series).projectedCashChart();
+
             case "inv-evo-pct" ->
                 () -> me.invEvoPct(args, "inv-evo-pct");
 
@@ -441,6 +444,7 @@ public class ConsoleReports {
                 new CmdParam("balances"),
                 new CmdParam("all-charts"),
                 new CmdParam("cash"),
+                new CmdParam("cash-proj"),
                 new CmdParam("sev"),
                 new CmdParam("income-src", "m=12", arg("m")),
                 new CmdParam("pf", "detail=false nominal=false", bool("detail"), bool("nominal")),
@@ -1018,6 +1022,8 @@ public class ConsoleReports {
             etfPriceChart.create(Currency.MEUD);
             etfPriceChart.create(Currency.EIMI);
             etfPriceChart.create(Currency.XRSU);
+
+            new Future(this.series).projectedCashChart();
 
         } catch (IOException ex) {
 
