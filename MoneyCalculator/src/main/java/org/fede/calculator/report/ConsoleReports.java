@@ -213,6 +213,10 @@ public class ConsoleReports {
             case "deplete" ->
                 () -> new DepletionPath(format, series, console).report();
 
+            case "montecarlo" ->
+                () -> new MonteCarloDepletion(format, series, console)
+                .report(me.paramsValue(args, "montecarlo"));
+
             case "savings" ->
                 () -> me.savings(args, "savings");
 
@@ -432,6 +436,7 @@ public class ConsoleReports {
                 new CmdParam("fi"),
                 new CmdParam("re", "detail=false", bool("detail")),
                 new CmdParam("deplete"),
+                new CmdParam("montecarlo", "paths=2000 seed=", arg("paths"), arg("seed")),
                 new CmdParam("p-type-evo"),
                 new CmdParam("p-type-evo-pct"),
                 new CmdParam("ccl"),
