@@ -262,7 +262,22 @@ public class Series {
                 .orElseThrow();
     }
 
+    /**
+     * Real USD net capital deployed into investments (buys minus sales), all
+     * types. Same basis as {@code Positions.invested} with {@code type=all}.
+     */
+    public MoneyAmountSeries realNetInvestedCashFlows() {
+        final var series = Inflation.usdInflation()
+                .adjust(this.investmentNetCashFlows(i -> true), Inflation.usdInflation().getTo());
+        series.setName("Real Net Invested");
+        return series;
+    }
+
     private MoneyAmountSeries investmentNetCashFlows() {
+        return this.investmentNetCashFlows(this::hasInvestmentCashFlow);
+    }
+
+    private MoneyAmountSeries investmentNetCashFlows(Predicate<Investment> filter) {
         final var negation = ONE.negate(MathConstants.C);
         final var zero = MoneyAmount.zero(USD);
         final var byMonth = new HashMap<YearMonth, MoneyAmount>();
@@ -270,7 +285,7 @@ public class Series {
         final var inflationTo = Inflation.usdInflation().getTo();
 
         for (var inv : this.getInvestments()) {
-            if (!this.hasInvestmentCashFlow(inv)) {
+            if (!filter.test(inv)) {
                 continue;
             }
             final var in = inv.getIn();

@@ -17,7 +17,10 @@
 package org.fede.calculator.report;
 
 import java.math.BigDecimal;
+import static java.math.BigDecimal.ZERO;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,27 +50,73 @@ public class EtfPriceChart {
         this.series = series;
     }
 
+    /**
+     * Market USD price vs cumulative average purchase price of lots still open
+     * today (same basis as {@code dca}), with buy quantity labels.
+     */
     public void create(Currency etf) {
-        var fx = ForeignExchanges.getForeignExchange(etf, USD);
-        var oneShare = new MoneyAmount(BigDecimal.ONE, etf);
-        var prices = new TimeSeries(etf.name());
-
-        for (var ym = fx.getFrom(); !ym.isAfter(fx.getTo()); ym = ym.plusMonths(1)) {
-            if (fx.hasRate(ym)) {
-                var usd = fx.exchange(oneShare, USD, ym);
-                prices.add(ChartSeriesMapper.day(ym), usd.amount());
-            }
+        final var lots = this.series.getInvestments()
+                .stream()
+                .filter(investment -> investment.getCurrency() == etf)
+                .filter(investment -> investment.isCurrent(LocalDate.now()))
+                .sorted(Comparator.comparing(Investment::getInitialDate))
+                .toList();
+        if (lots.isEmpty()) {
+            return;
         }
 
-        var labels = purchaseLabels(etf, prices);
+        final var fx = ForeignExchanges.getForeignExchange(etf, USD);
+        final var from = YearMonth.from(lots.getFirst().getInitialDate());
+        final var to = fx.getTo();
+        final var prices = this.marketPrices(etf, from, to);
+        final var avgCost = this.cumulativeAverageCost(lots, from, to);
+        final var labels = this.purchaseLabels(etf, prices);
 
         new TimeSeriesChart(new ChartStyle(ValueFormat.CURRENCY_DECIMALS, Scale.LINEAR))
                 .createFromTimeSeries(
-                        etf.name() + " USD",
-                        List.of(prices),
+                        etf.name() + " Price vs Avg Cost",
+                        List.of(prices, avgCost),
                         USD,
                         labels,
                         "etf-" + etf.name().toLowerCase() + "-usd");
+    }
+
+    private TimeSeries marketPrices(Currency etf, YearMonth from, YearMonth to) {
+        final var fx = ForeignExchanges.getForeignExchange(etf, USD);
+        final var oneShare = new MoneyAmount(BigDecimal.ONE, etf);
+        final var prices = new TimeSeries("Market");
+        final var start = from.isBefore(fx.getFrom()) ? fx.getFrom() : from;
+        final var end = to.isAfter(fx.getTo()) ? fx.getTo() : to;
+
+        for (var ym = start; !ym.isAfter(end); ym = ym.plusMonths(1)) {
+            if (fx.hasRate(ym)) {
+                prices.add(ChartSeriesMapper.day(ym), fx.exchange(oneShare, USD, ym).amount());
+            }
+        }
+        return prices;
+    }
+
+    private TimeSeries cumulativeAverageCost(
+            List<Investment> lots,
+            YearMonth from,
+            YearMonth to) {
+        final var avgCost = new TimeSeries("Avg Cost");
+        for (var ym = from; !ym.isAfter(to); ym = ym.plusMonths(1)) {
+            final var end = ym.atEndOfMonth();
+            var cost = ZERO;
+            var quantity = ZERO;
+            for (var lot : lots) {
+                if (lot.getInitialDate().isAfter(end)) {
+                    break;
+                }
+                cost = cost.add(lot.getIn().getMoneyAmount(USD).amount());
+                quantity = quantity.add(lot.getInvestment().getAmount());
+            }
+            if (quantity.signum() > 0) {
+                avgCost.add(ChartSeriesMapper.day(ym), cost.divide(quantity, MathConstants.C));
+            }
+        }
+        return avgCost;
     }
 
     private Map<LocalDate, String> purchaseLabels(Currency etf, TimeSeries prices) {

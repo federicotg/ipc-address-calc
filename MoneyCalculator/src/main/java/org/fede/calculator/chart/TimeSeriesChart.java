@@ -189,12 +189,12 @@ public class TimeSeriesChart {
         var renderer = new XYLineAndShapeRenderer(true, true) {
             @Override
             public boolean getItemShapeVisible(int series, int item) {
-                return pointLabel(collection, pointLabels, series, item) != null;
+                return series == 0 && pointLabel(collection, pointLabels, series, item) != null;
             }
 
             @Override
             public boolean isItemLabelVisible(int series, int item) {
-                return pointLabel(collection, pointLabels, series, item) != null;
+                return series == 0 && pointLabel(collection, pointLabels, series, item) != null;
             }
         };
         renderer.setDefaultItemLabelGenerator(

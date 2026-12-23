@@ -36,11 +36,15 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.fede.calculator.money.Currency;
+import org.fede.calculator.money.Inflation;
 import org.fede.calculator.money.MoneyAmount;
 import static org.fede.calculator.money.Currency.USD;
 import org.fede.calculator.money.ForeignExchanges;
 import static org.fede.calculator.money.MathConstants.C;
+import org.fede.calculator.money.SlidingWindow;
+import org.fede.calculator.money.series.MoneyAmountSeries;
 import org.fede.calculator.money.series.SeriesReader;
+import org.fede.calculator.money.series.YearMonthUtil;
 
 /**
  *
@@ -309,6 +313,147 @@ public class Fire {
 
         this.fi();
         this.re(detail);
+        this.milestones();
+
+    }
+
+    /**
+     * Three accumulation milestones: expected annual returns vs savings,
+     * cumulative market gains vs cumulative contributions, and FI coverage.
+     */
+    private void milestones() {
+        final var now = YearMonth.now();
+        final var limit = Inflation.usdInflation().getTo();
+        final var budgets = this.budgets();
+        final var equity = this.last.last();
+        final var cash = this.series.realSavings(AssetClass.CASH).getAmount(now);
+        final var bonds = this.series.realSavings(AssetClass.BONDS).getAmountOrElseZero(now);
+        final var calc = new CAEYSafeWithdrawalRate()
+                .detail(equity.us(), equity.exUs(), equity.em(), bonds, cash);
+
+        final var portfolio = this.series.realSavings().getAmountOrElseZero(limit);
+        final var contributions = this.series.realNetSavings();
+        final var annualContrib = this.trailingSum(contributions, limit, 12);
+        final var expectedReturn = calc.discountRate();
+        final var expectedAnnualGain = portfolio.adjust(ONE, expectedReturn);
+
+        this.console.appendLine(this.format.subtitle("Milestones"));
+
+        this.console.appendLine(this.format.subtitle("1. Annual crossover"));
+        this.paramLine("Portfolio", this.format.currency(portfolio, 22));
+        this.paramLine("Trailing 12m contributions", this.format.currency(annualContrib, 22));
+        this.paramLine("Expected real return", this.format.percent(expectedReturn, 12));
+        this.paramLine("Expected annual gain", this.format.currency(expectedAnnualGain, 22));
+
+        if (expectedReturn.signum() > 0 && annualContrib.amount().signum() > 0) {
+            final var crossover = new MoneyAmount(
+                    annualContrib.amount().divide(expectedReturn, C),
+                    portfolio.currency());
+            final var gap = portfolio.subtract(crossover);
+            final var ratio = expectedAnnualGain.amount().divide(annualContrib.amount(), C);
+            this.paramLine("Crossover portfolio P*", this.format.currency(crossover, 22));
+            this.paramLine("Gap to P*", this.format.currencyPL(gap.amount(), 22));
+            this.paramLine("Gain / contributions", this.format.percent(ratio, 12));
+            this.paramLine(
+                    "Status",
+                    gap.amount().signum() >= 0
+                    ? "expected returns exceed contributions"
+                    : "still contribution-driven");
+        }
+
+        this.console.appendLine(this.format.subtitle("2. Cumulative crossover"));
+        final var cumulative = this.cumulativeCrossover();
+        this.paramLine("Since", cumulative.from().toString());
+        this.paramLine("Cumulative contributions", this.format.currency(cumulative.contributions(), 22));
+        this.paramLine("Cumulative market gains", this.format.currencyPL(cumulative.gains().amount(), 22));
+        if (!cumulative.contributions().isZero()) {
+            this.paramLine(
+                    "Gains / contributions",
+                    this.format.percent(
+                            cumulative.gains().amount().divide(cumulative.contributions().amount(), C),
+                            12));
+        }
+        if (cumulative.crossedAt() != null) {
+            this.paramLine("Crossed at", cumulative.crossedAt().toString());
+            this.paramLine("Status", "market gains exceed contributions");
+        } else {
+            final var shortfall = cumulative.contributions().subtract(cumulative.gains());
+            this.paramLine("Shortfall", this.format.currency(shortfall, 22));
+            this.paramLine("Status", "not yet — contributions still ahead");
+        }
+
+        this.console.appendLine(this.format.subtitle("3. Financial independence"));
+        final var preservationMonthly = this.monthlyFromRate(calc.virtualPortfolio(), calc.withdrawalRate());
+        final var untilMonthly = calc.finiteHorizonMonthly();
+        this.paramLine("Preservation monthly", this.format.currency(preservationMonthly, 22));
+        this.paramLine(
+                MessageFormat.format("Until {0} monthly", calc.endYear()),
+                this.format.currency(untilMonthly, 22));
+        this.paramLine("Essential", this.format.currency(budgets.essential(), 22));
+        this.paramLine("Everything", this.format.currency(budgets.everything(), 22));
+
+        this.fiStatusLine("Preservation / Essential", preservationMonthly, budgets.essential());
+        this.fiStatusLine("Preservation / Everything", preservationMonthly, budgets.everything());
+        this.fiStatusLine(
+                MessageFormat.format("Until {0} / Essential", calc.endYear()),
+                untilMonthly,
+                budgets.essential());
+        this.fiStatusLine(
+                MessageFormat.format("Until {0} / Everything", calc.endYear()),
+                untilMonthly,
+                budgets.everything());
+    }
+
+    private void fiStatusLine(String label, MoneyAmount sustainable, MoneyAmount spending) {
+        final var covered = sustainable.amount().compareTo(spending.amount()) >= 0;
+        final var gap = sustainable.subtract(spending);
+        this.paramLine(
+                label,
+                covered
+                ? "reached  " + this.format.currencyPL(gap.amount(), 14)
+                : "gap      " + this.format.currencyPL(gap.amount(), 14));
+    }
+
+    private MoneyAmount trailingSum(MoneyAmountSeries series, YearMonth end, int months) {
+        var total = MoneyAmount.zero(USD);
+        for (var i = 0; i < months; i++) {
+            total = total.add(series.getAmountOrElseZero(end.minusMonths(i)));
+        }
+        return total;
+    }
+
+    private CumulativeCrossover cumulativeCrossover() {
+        final var savings = this.series.realSavings();
+        final var contributions = this.series.realNetSavings();
+        final var change = new SlidingWindow(1).change(savings);
+
+        final var from = YearMonthUtil.max(change.getFrom(), contributions.getFrom());
+        final var to = YearMonthUtil.min(
+                Inflation.usdInflation().getTo(),
+                YearMonthUtil.min(savings.getTo(), contributions.getTo()));
+
+        var cumContrib = MoneyAmount.zero(USD);
+        var cumGains = MoneyAmount.zero(USD);
+        YearMonth crossedAt = null;
+
+        for (var ym = from; !ym.isAfter(to); ym = ym.plusMonths(1)) {
+            final var contrib = contributions.getAmountOrElseZero(ym);
+            final var gains = change.getAmountOrElseZero(ym).subtract(contrib);
+            cumContrib = cumContrib.add(contrib);
+            cumGains = cumGains.add(gains);
+            if (crossedAt == null && cumGains.amount().compareTo(cumContrib.amount()) > 0) {
+                crossedAt = ym;
+            }
+        }
+
+        return new CumulativeCrossover(from, cumContrib, cumGains, crossedAt);
+    }
+
+    private record CumulativeCrossover(
+            YearMonth from,
+            MoneyAmount contributions,
+            MoneyAmount gains,
+            YearMonth crossedAt) {
 
     }
 

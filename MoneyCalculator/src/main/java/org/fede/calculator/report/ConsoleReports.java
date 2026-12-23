@@ -195,6 +195,10 @@ public class ConsoleReports {
             case "pnl" ->
                 () -> new InvestmentPnL(console, format, series).report();
 
+            case "wealth" ->
+                () -> new WealthAttribution(console, format, series)
+                .report(me.paramsValue(args, "wealth"));
+
             case "fire" ->
                 () -> new Fire(format, series, console)
                 .fire(me.paramsValueDefaultFalse(args, "fire", "detail"));
@@ -205,6 +209,9 @@ public class ConsoleReports {
             case "re" ->
                 () -> new Fire(format, series, console)
                 .reReport(me.paramsValueDefaultFalse(args, "re", "detail"));
+
+            case "deplete" ->
+                () -> new DepletionPath(format, series, console).report();
 
             case "savings" ->
                 () -> me.savings(args, "savings");
@@ -424,6 +431,7 @@ public class ConsoleReports {
                 new CmdParam("fire", "detail=false", bool("detail")),
                 new CmdParam("fi"),
                 new CmdParam("re", "detail=false", bool("detail")),
+                new CmdParam("deplete"),
                 new CmdParam("p-type-evo"),
                 new CmdParam("p-type-evo-pct"),
                 new CmdParam("ccl"),
@@ -514,7 +522,9 @@ public class ConsoleReports {
                 new CmdParam("dca", "type=(q*|h|y|m)",
                         arg("type", "q", "h", "y", "m")),
                 new CmdParam("pos", "nominal=false egr=false", bool("nominal"), bool("egr")),
-                new CmdParam("pnl")
+                new CmdParam("pnl"),
+                new CmdParam("wealth", "by=(year*|half|quarter|month)",
+                        arg("by", "year", "half", "quarter", "month"))
         );
     }
 
@@ -1009,6 +1019,8 @@ public class ConsoleReports {
             swr.monthlySafeWithdrawalByCapeChart("swr-by-cape-075", new BigDecimal("0.75"), shortFormat);
 
             savings.savingRate(12);
+
+            new WealthAttribution(console, format, series).chart();
 
             inv.benchmarks();
             this.averageMonthsSavedInCash();

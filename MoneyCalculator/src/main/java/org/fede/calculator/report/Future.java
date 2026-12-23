@@ -27,7 +27,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.fede.calculator.chart.ChartSeriesMapper;
 import org.fede.calculator.chart.ChartStyle;
 import org.fede.calculator.chart.Scale;
@@ -331,30 +333,52 @@ public class Future {
      * Cash balance from {@link YearMonth#now()} onward: starting cash plus
      * positive future cash flows, minus a fixed monthly deployment into
      * non-cash assets ({@code cash.monthly.invest}), never below zero.
+     * Base uses every positive flow. Cierto keeps only {@code certain} flows.
+     * Pesimista keeps those same flows and shifts their dates 36 months later.
      */
     public void projectedCashChart() {
-        final var series = this.projectedCash();
-        final var endExclusive = series.getTo().plusMonths(1);
+        final var base = this.projectedCash();
+        final var certain = this.projectedCash(
+                "Cierto",
+                cf -> cf.amount().signum() > 0 && cf.certain(),
+                0);
+        final var pessimistic = this.projectedCash(
+                "Pesimista",
+                cf -> cf.amount().signum() > 0 && cf.certain(),
+                36);
+        final var endExclusive = Stream.of(base, certain, pessimistic)
+                .map(MoneyAmountSeries::getTo)
+                .max(Comparator.naturalOrder())
+                .orElseThrow()
+                .plusMonths(1);
         new TimeSeriesChart(new ChartStyle(ValueFormat.CURRENCY, Scale.LINEAR))
                 .createFromTimeSeries(
                         "Projected Cash",
-                        List.of(ChartSeriesMapper.asTimeSeries(series, endExclusive)),
+                        List.of(
+                                ChartSeriesMapper.asTimeSeries(base, endExclusive),
+                                ChartSeriesMapper.asTimeSeries(certain, endExclusive),
+                                ChartSeriesMapper.asTimeSeries(pessimistic, endExclusive)),
                         USD,
                         "cash-projected");
     }
 
     public MoneyAmountSeries projectedCash() {
+        return this.projectedCash("Base", cf -> cf.amount().signum() > 0, 0);
+    }
+
+    private MoneyAmountSeries projectedCash(String name, Predicate<CashFlow> include, int postponeMonths) {
         final var now = YearMonth.now();
         final var monthlyInvest = SeriesReader.readUSD("cash.monthly.invest");
         final var positiveFlows = usdFlows().stream()
-                .filter(cf -> cf.amount().signum() > 0)
+                .filter(include)
+                .map(cf -> postpone(cf, postponeMonths))
                 .toList();
         final var lastInflow = positiveFlows.stream()
                 .map(CashFlow::end)
                 .max(Comparator.naturalOrder())
                 .orElse(now);
 
-        final var result = new SortedMapMoneyAmountSeries(USD, "Projected Cash");
+        final var result = new SortedMapMoneyAmountSeries(USD, name);
         var cash = LastAmounts.lastCashUSD(now);
         var lastWithCash = cash.isZero() ? null : now;
         result.putAmount(now, cash);
@@ -377,11 +401,26 @@ public class Future {
             return result;
         }
 
-        final var trimmed = new SortedMapMoneyAmountSeries(USD, "Projected Cash");
+        final var trimmed = new SortedMapMoneyAmountSeries(USD, name);
         for (var ym = result.getFrom(); !ym.isAfter(lastWithCash); ym = ym.plusMonths(1)) {
             trimmed.putAmount(ym, result.getAmount(ym));
         }
         return trimmed;
+    }
+
+    private static CashFlow postpone(CashFlow cf, int months) {
+        if (months == 0) {
+            return cf;
+        }
+        return new CashFlow(
+                cf.name(),
+                cf.amount(),
+                cf.currency(),
+                cf.start().plusMonths(months),
+                cf.end().plusMonths(months),
+                null,
+                cf.certain(),
+                cf.group());
     }
 
     private static MoneyAmount positiveInflow(List<CashFlow> positiveFlows, YearMonth ym) {
