@@ -68,13 +68,41 @@ public final class CorrelatedLognormalReturns {
         };
         this.chol = cholesky(this.params.correlation());
         this.cashReturn = expectedGeometric.cash();
-        this.rng = seed == null
-                ? RandomGenerator.getDefault()
-                : RandomGeneratorFactory.of("L64X128MixRandom").create(seed);
+        this.rng = rngFor(seed);
+    }
+
+    /**
+     * Same calibration ({@code μ}, {@code σ}, Cholesky, cash) with an independent
+     * RNG. Safe to share the prototype across threads and call this per path.
+     */
+    public CorrelatedLognormalReturns withSeed(long seed) {
+        return new CorrelatedLognormalReturns(
+                this.mu, this.sigma, this.chol, this.cashReturn, this.params, seed);
+    }
+
+    private CorrelatedLognormalReturns(
+            double[] mu,
+            double[] sigma,
+            double[][] chol,
+            BigDecimal cashReturn,
+            VolCorr params,
+            long seed) {
+        this.mu = mu;
+        this.sigma = sigma;
+        this.chol = chol;
+        this.cashReturn = cashReturn;
+        this.params = params;
+        this.rng = rngFor(seed);
     }
 
     public VolCorr params() {
         return this.params;
+    }
+
+    private static RandomGenerator rngFor(Long seed) {
+        return seed == null
+                ? RandomGenerator.getDefault()
+                : RandomGeneratorFactory.of("L64X128MixRandom").create(seed);
     }
 
     public List<YearReturns> path(int years) {

@@ -22,6 +22,9 @@ import java.time.YearMonth;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import static org.fede.calculator.money.Currency.USD;
 import static org.fede.calculator.money.MathConstants.C;
 import org.fede.calculator.money.MoneyAmount;
@@ -52,6 +55,7 @@ public class MonteCarloDepletion {
     }
 
     public void report(Map<String, String> params) {
+        final var started = System.nanoTime();
         final var paths = Integer.parseInt(params.getOrDefault(
                 "paths",
                 String.valueOf(SeriesReader.readInt("mc.paths"))));
@@ -67,31 +71,36 @@ public class MonteCarloDepletion {
         final var yearCount = plan.yearCount();
         final var startYear = plan.startYear();
         final var byYear = new double[yearCount][paths];
-        final var pathTotals = new double[yearCount];
 
         final var generator = new CorrelatedLognormalReturns(scenario.expectedReturns(), seed);
-        var survivors = 0;
+        final var survivors = new AtomicInteger();
 
-        for (var p = 0; p < paths; p++) {
-            final var returns = generator.path(yearCount);
+        IntStream.range(0, paths).parallel().forEach(p -> {
+            final var pathSeed = seed == null
+                    ? ThreadLocalRandom.current().nextLong()
+                    : seed + p;
+            final var returns = generator.withSeed(pathSeed).path(yearCount);
+            final var pathTotals = new double[yearCount];
             if (DepletionSimulator.simulateTotals(scenario, plan, returns, pathTotals)) {
-                survivors++;
+                survivors.incrementAndGet();
             }
             for (var y = 0; y < yearCount; y++) {
                 byYear[y][p] = pathTotals[y];
             }
-        }
+        });
 
         final var percentileSeries = this.percentileSeries(byYear, startYear);
-        this.printReport(scenario, generator.params(), paths, seed, survivors, percentileSeries);
-        /*new TimeSeriesChart(new ChartStyle(ValueFormat.CURRENCY, Scale.LINEAR))
-                .create(
-                        MessageFormat.format("Depletion Monte Carlo · p5/p10/p20 · {0} paths", paths),
-                        List.of(
-                                percentileSeries[0],
-                                percentileSeries[1],
-                                percentileSeries[2]),
-                        "depletion-mc");*/
+        this.printReport(
+                scenario, generator.params(), paths, seed, survivors.get(), percentileSeries);
+        this.paramLine("Elapsed", formatElapsed(System.nanoTime() - started));
+    }
+
+    private static String formatElapsed(long nanos) {
+        final var seconds = nanos / 1_000_000_000.0d;
+        if (seconds < 1.0d) {
+            return MessageFormat.format("{0} ms", Math.round(nanos / 1_000_000.0d));
+        }
+        return MessageFormat.format("{0,number,#.###} s", seconds);
     }
 
     private SortedMapMoneyAmountSeries[] percentileSeries(double[][] byYear, int startYear) {
@@ -193,9 +202,6 @@ public class MonteCarloDepletion {
                     this.format.text(this.format.currencyShort(percentiles[1].getAmountOrElseZero(ym).amount()), 12),
                     this.format.text(this.format.currencyShort(percentiles[2].getAmountOrElseZero(ym).amount()), 12));
         }
-
-        //this.console.appendLine("");
-        //this.console.appendLine("Chart: depletion-mc (p5 / p10 / p20 portfolio value by year).");
     }
 
     private void paramLine(String label, String value) {
