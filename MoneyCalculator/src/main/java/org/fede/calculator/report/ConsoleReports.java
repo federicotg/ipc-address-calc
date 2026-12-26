@@ -1040,7 +1040,11 @@ public class ConsoleReports {
             etfPriceChart.create(Currency.EIMI);
             etfPriceChart.create(Currency.XRSU);
 
-            new Future(this.series).projectedCashChart();
+            final var future = new Future(this.series);
+            future.projectedCashChart();
+            future.cashFlowPieCharts();
+
+            new MonteCarloDepletion(format, series, console).chart();
 
         } catch (IOException ex) {
 

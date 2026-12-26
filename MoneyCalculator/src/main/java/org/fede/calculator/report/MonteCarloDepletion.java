@@ -20,11 +20,17 @@ import java.math.BigDecimal;
 import java.text.MessageFormat;
 import java.time.YearMonth;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
+import org.fede.calculator.chart.ChartSeriesMapper;
+import org.fede.calculator.chart.ChartStyle;
+import org.fede.calculator.chart.Scale;
+import org.fede.calculator.chart.TimeSeriesChart;
+import org.fede.calculator.chart.ValueFormat;
 import static org.fede.calculator.money.Currency.USD;
 import static org.fede.calculator.money.MathConstants.C;
 import org.fede.calculator.money.MoneyAmount;
@@ -56,6 +62,32 @@ public class MonteCarloDepletion {
 
     public void report(Map<String, String> params) {
         final var started = System.nanoTime();
+        final var result = this.run(params);
+        this.printReport(
+                result.scenario(),
+                result.volCorr(),
+                result.paths(),
+                result.seed(),
+                result.survivors(),
+                result.percentiles());
+        this.paramLine("Elapsed", formatElapsed(System.nanoTime() - started));
+    }
+
+    public void chart() {
+        final var percentiles = this.run(Map.of()).percentiles();
+        final var endExclusive = percentiles[0].getTo().plusMonths(1);
+        new TimeSeriesChart(new ChartStyle(ValueFormat.CURRENCY, Scale.LINEAR))
+                .createFromTimeSeries(
+                        "Depletion Monte Carlo",
+                        List.of(
+                                ChartSeriesMapper.asTimeSeries(percentiles[0], endExclusive),
+                                ChartSeriesMapper.asTimeSeries(percentiles[1], endExclusive),
+                                ChartSeriesMapper.asTimeSeries(percentiles[2], endExclusive)),
+                        USD,
+                        "depletion-monte-carlo");
+    }
+
+    private RunResult run(Map<String, String> params) {
         final var paths = Integer.parseInt(params.getOrDefault(
                 "paths",
                 String.valueOf(SeriesReader.readInt("mc.paths"))));
@@ -89,10 +121,22 @@ public class MonteCarloDepletion {
             }
         });
 
-        final var percentileSeries = this.percentileSeries(byYear, startYear);
-        this.printReport(
-                scenario, generator.params(), paths, seed, survivors.get(), percentileSeries);
-        this.paramLine("Elapsed", formatElapsed(System.nanoTime() - started));
+        return new RunResult(
+                scenario,
+                generator.params(),
+                paths,
+                seed,
+                survivors.get(),
+                this.percentileSeries(byYear, startYear));
+    }
+
+    private record RunResult(
+            DepletionSimulator.Scenario scenario,
+            CorrelatedLognormalReturns.VolCorr volCorr,
+            int paths,
+            Long seed,
+            int survivors,
+            SortedMapMoneyAmountSeries[] percentiles) {
     }
 
     private static String formatElapsed(long nanos) {
@@ -171,12 +215,12 @@ public class MonteCarloDepletion {
                 this.format.percent(BigDecimal.valueOf(volCorr.volCash()), 8)));
 
         this.console.appendLine(this.format.subtitle("Correlations"));
-        this.paramLine("US–exUS / US–EM / exUS–EM", MessageFormat.format(
+        this.paramLine("US-exUS / US-EM / exUS-EM", MessageFormat.format(
                 "{0} / {1} / {2}",
                 this.format.number(BigDecimal.valueOf(volCorr.corrUsExUs()), 8),
                 this.format.number(BigDecimal.valueOf(volCorr.corrUsEm()), 8),
                 this.format.number(BigDecimal.valueOf(volCorr.corrExUsEm()), 8)));
-        this.paramLine("US–bonds / exUS–bonds / EM–bonds", MessageFormat.format(
+        this.paramLine("US-bonds / exUS-bonds / EM-bonds", MessageFormat.format(
                 "{0} / {1} / {2}",
                 this.format.number(BigDecimal.valueOf(volCorr.corrUsBonds()), 8),
                 this.format.number(BigDecimal.valueOf(volCorr.corrExUsBonds()), 8),
@@ -192,7 +236,7 @@ public class MonteCarloDepletion {
         final var startYear = scenario.now().getYear();
         final var endYear = scenario.endYear();
         for (var year = startYear; year <= endYear; year++) {
-            if (year != startYear && year != endYear && (year - startYear) % 5 != 0) {
+            if (year != startYear && year != endYear && (year - startYear) % 2 != 0) {
                 continue;
             }
             final var ym = YearMonth.of(year, 12);

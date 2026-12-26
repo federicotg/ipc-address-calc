@@ -53,22 +53,28 @@ public final class CorrelatedLognormalReturns {
     private final VolCorr params;
 
     public CorrelatedLognormalReturns(YearReturns expectedGeometric, Long seed) {
-        this.params = VolCorr.read();
-        this.mu = new double[]{
-            muLog(expectedGeometric.us()),
-            muLog(expectedGeometric.exUs()),
-            muLog(expectedGeometric.em()),
-            muLog(expectedGeometric.bonds())
-        };
-        this.sigma = new double[]{
-            this.params.volUs(),
-            this.params.volExUs(),
-            this.params.volEm(),
-            this.params.volBonds()
-        };
-        this.chol = cholesky(this.params.correlation());
-        this.cashReturn = expectedGeometric.cash();
-        this.rng = rngFor(seed);
+        this(VolCorr.read(), expectedGeometric, seed);
+    }
+
+    private CorrelatedLognormalReturns(
+            VolCorr params, YearReturns expectedGeometric, Long seed) {
+        this(
+                new double[]{
+                    muLog(expectedGeometric.us()),
+                    muLog(expectedGeometric.exUs()),
+                    muLog(expectedGeometric.em()),
+                    muLog(expectedGeometric.bonds())
+                },
+                new double[]{
+                    params.volUs(),
+                    params.volExUs(),
+                    params.volEm(),
+                    params.volBonds()
+                },
+                cholesky(params.correlation()),
+                expectedGeometric.cash(),
+                params,
+                seed);
     }
 
     /**
@@ -86,7 +92,7 @@ public final class CorrelatedLognormalReturns {
             double[][] chol,
             BigDecimal cashReturn,
             VolCorr params,
-            long seed) {
+            Long seed) {
         this.mu = mu;
         this.sigma = sigma;
         this.chol = chol;
@@ -98,11 +104,14 @@ public final class CorrelatedLognormalReturns {
     public VolCorr params() {
         return this.params;
     }
-
+    
     private static RandomGenerator rngFor(Long seed) {
+        RandomGeneratorFactory<RandomGenerator> factory =
+                RandomGeneratorFactory.of("L64X128MixRandom");
+    
         return seed == null
-                ? RandomGenerator.getDefault()
-                : RandomGeneratorFactory.of("L64X128MixRandom").create(seed);
+                ? factory.create()
+                : factory.create(seed);
     }
 
     public List<YearReturns> path(int years) {

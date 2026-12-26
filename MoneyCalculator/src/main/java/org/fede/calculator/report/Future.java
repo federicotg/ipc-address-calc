@@ -32,6 +32,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.fede.calculator.chart.ChartSeriesMapper;
 import org.fede.calculator.chart.ChartStyle;
+import org.fede.calculator.chart.PieChart;
+import org.fede.calculator.chart.PieItem;
 import org.fede.calculator.chart.Scale;
 import org.fede.calculator.chart.StackedTimeSeriesChart;
 import org.fede.calculator.chart.TimeSeriesChart;
@@ -327,6 +329,35 @@ public class Future {
                                 map.get(ExpenseTier.LUXURY)),
                         "spending-retirement");
 
+    }
+
+    /**
+     * Two pie charts of remaining cash-flow present values (CAPE discount
+     * rate): inflows and outflows, so each item’s relative weight is visible.
+     */
+    public void cashFlowPieCharts() {
+        final var now = YearMonth.now();
+        final var equity = new LastAmounts().last();
+        final var cash = this.series.realSavings(AssetClass.CASH).getAmount(now);
+        final var bonds = this.series.realSavings(AssetClass.BONDS).getAmountOrElseZero(now);
+        final var discountRate = new CAEYSafeWithdrawalRate()
+                .detail(equity.us(), equity.exUs(), equity.em(), bonds, cash)
+                .discountRate();
+
+        final var pvs = expectedWealthDetails(discountRate);
+
+        final var inflows = pvs.stream()
+                .filter(pv -> pv.presentValue().amount().signum() > 0)
+                .map(pv -> new PieItem(pv.name(), pv.presentValue().amount()))
+                .toList();
+        final var outflows = pvs.stream()
+                .filter(pv -> pv.presentValue().amount().signum() < 0)
+                .map(pv -> new PieItem(pv.name(), pv.presentValue().amount().abs()))
+                .toList();
+
+        final var chart = new PieChart(true);
+        chart.create("Cashflow Inflows (PV)", inflows, "flows-in");
+        chart.create("Cashflow Outflows (PV)", outflows, "flows-out");
     }
 
     /**
