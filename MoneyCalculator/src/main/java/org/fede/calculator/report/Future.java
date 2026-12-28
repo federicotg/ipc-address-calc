@@ -74,8 +74,15 @@ public class Future {
     }
 
     public static List<CashFlow> usdFlows() {
+        return usdFlows(null);
+    }
+
+    public static List<CashFlow> usdFlows(String flowsFile) {
         final var now = YearMonth.now();
-        return SeriesReader.read(SeriesReader.readEnvironment().getProperty("flows"), FLOWS_TR)
+        final var file = Optional.ofNullable(flowsFile)
+                .filter(s -> !s.isBlank())
+                .orElseGet(() -> SeriesReader.readEnvironment().getProperty("flows"));
+        return SeriesReader.read(file, FLOWS_TR)
                 .stream()
                 .sorted(Comparator.comparing(CashFlow::start))
                 .map(cf

@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.text.MessageFormat;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import static org.fede.calculator.money.MathConstants.C;
 import org.fede.calculator.money.MoneyAmount;
 import org.fede.calculator.money.series.SeriesReader;
@@ -40,9 +41,9 @@ public class DepletionPath {
         this.console = console;
     }
 
-    public void report() {
+    public void report(Map<String, String> params) {
         final var scenario = DepletionSimulator.scenario(
-                this.series, SeriesReader.readInt("swr.endYear"));
+                this.series, SeriesReader.readInt("swr.endYear"), params.get("flows"));
         final var plan = DepletionSimulator.yearPlan(scenario);
         final var returns = Collections.nCopies(plan.yearCount(), scenario.expectedReturns());
         final var rows = DepletionSimulator.simulate(scenario, plan, returns);
@@ -64,6 +65,10 @@ public class DepletionPath {
         this.paramLine("Initial portfolio", this.format.currency(scenario.start().total(), 22));
         this.paramLine("Finite-horizon rate", this.format.percent(calc.finiteHorizonRate(), 12));
         this.paramLine("Annual withdrawal", this.format.currency(scenario.annualWithdrawal(), 22));
+        this.paramLine(
+                "Capital gains tax",
+                this.format.percent(scenario.capitalGainsTaxRate(), 12)
+                        + " of prior-year invested sales");
         this.paramLine(
                 "Cash buffer",
                 this.format.number(SeriesReader.readBigDecimal("target.cash.months"), 12)
@@ -122,9 +127,9 @@ public class DepletionPath {
 
         this.console.appendLine("");
         this.console.appendLine(this.format.subtitle("Columns"));
-        this.console.appendLine("Flows: net cashflows of the year from the flows file. Inflows credit cash; outflows are spent from the portfolio.");
-        this.console.appendLine("Withdraw: planned spend from the finite-horizon rate × initial total (prorated). Separate from flow outflows.");
-        this.console.appendLine("Portfolio: total value at year end, after flows and withdrawal.");
+        this.console.appendLine("Flows: net cashflows of the year from the flows file, minus capital-gains tax due this year (rate × invested assets sold last year; cash draws excluded).");
+        this.console.appendLine("Withdraw: portfolio draw after netting flows against planned spend (finite-horizon rate × initial total, prorated). Zero when flows cover the year; surplus stays as cash.");
+        this.console.appendLine("Portfolio: total value at year end, after net funding.");
         this.console.appendLine("Cash / US / ExUS / EM / Bonds: portfolio weights at year end.");
     }
 

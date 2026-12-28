@@ -43,7 +43,8 @@ import org.fede.calculator.money.series.SortedMapMoneyAmountSeries;
  * / p20).
  *
  * <p>Properties: {@code mc.paths}, {@code mc.endYear}, optional {@code mc.seed},
- * plus vol/corr keys documented on {@link CorrelatedLognormalReturns}.
+ * plus vol/corr keys documented on {@link CorrelatedLognormalReturns}. CLI params
+ * may override {@code paths}, {@code seed}, and {@code flows}.
  */
 public class MonteCarloDepletion {
 
@@ -73,8 +74,8 @@ public class MonteCarloDepletion {
         this.paramLine("Elapsed", formatElapsed(System.nanoTime() - started));
     }
 
-    public void chart() {
-        final var percentiles = this.run(Map.of()).percentiles();
+    public void chart(Map<String, String> params) {
+        final var percentiles = this.run(params).percentiles();
         final var endExclusive = percentiles[0].getTo().plusMonths(1);
         new TimeSeriesChart(new ChartStyle(ValueFormat.CURRENCY, Scale.LINEAR))
                 .createFromTimeSeries(
@@ -98,7 +99,7 @@ public class MonteCarloDepletion {
                 .map(Long::parseLong)
                 .orElse(null);
 
-        final var scenario = DepletionSimulator.scenario(this.series, endYear);
+        final var scenario = DepletionSimulator.scenario(this.series, endYear, params.get("flows"));
         final var plan = DepletionSimulator.yearPlan(scenario);
         final var yearCount = plan.yearCount();
         final var startYear = plan.startYear();

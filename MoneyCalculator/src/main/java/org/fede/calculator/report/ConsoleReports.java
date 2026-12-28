@@ -211,7 +211,8 @@ public class ConsoleReports {
                 .reReport(me.paramsValueDefaultFalse(args, "re", "detail"));
 
             case "deplete" ->
-                () -> new DepletionPath(format, series, console).report();
+                () -> new DepletionPath(format, series, console)
+                .report(me.paramsValue(args, "deplete"));
 
             case "montecarlo" ->
                 () -> new MonteCarloDepletion(format, series, console)
@@ -323,7 +324,7 @@ public class ConsoleReports {
                 new BBPP(format, series, console)::bbppEvolution;
 
             case "all-charts" ->
-                me::allCharts;
+                () -> me.allCharts(me.paramsValue(args, "all-charts"));
 
             case "ibkrpos" ->
                 () -> me.ibkrPositions(Integer.parseInt(me.paramsValue(args, "ibkrpos").getOrDefault("year", "2024")));
@@ -435,8 +436,8 @@ public class ConsoleReports {
                 new CmdParam("fire", "detail=false", bool("detail")),
                 new CmdParam("fi"),
                 new CmdParam("re", "detail=false", bool("detail")),
-                new CmdParam("deplete"),
-                new CmdParam("montecarlo", "paths=2000 seed=", arg("paths"), arg("seed")),
+                new CmdParam("deplete", "flows=", arg("flows")),
+                new CmdParam("montecarlo", "paths=2000 seed= flows=", arg("paths"), arg("seed"), arg("flows")),
                 new CmdParam("p-type-evo"),
                 new CmdParam("p-type-evo-pct"),
                 new CmdParam("ccl"),
@@ -455,7 +456,7 @@ public class ConsoleReports {
                 new CmdParam("info"),
                 new CmdParam("help"),
                 new CmdParam("balances"),
-                new CmdParam("all-charts"),
+                new CmdParam("all-charts", "flows=", arg("flows")),
                 new CmdParam("cash"),
                 new CmdParam("cash-proj"),
                 new CmdParam("sev"),
@@ -985,12 +986,13 @@ public class ConsoleReports {
 
     }
 
-    private void allCharts() {
+    private void allCharts(Map<String, String> params) {
         try {
             final var inv = new Investments(this.console, this.format, this.bar, this.series);
             final var pos = new Positions(console, format, series);
             final var savings = new Savings(format, series, bar, console);
 
+            new MonteCarloDepletion(format, series, console).chart(params);
             this.spendingCharts(savings);
 
             this.incomeAccChart();
@@ -1044,7 +1046,7 @@ public class ConsoleReports {
             future.projectedCashChart();
             future.cashFlowPieCharts();
 
-            new MonteCarloDepletion(format, series, console).chart();
+            
 
         } catch (IOException ex) {
 

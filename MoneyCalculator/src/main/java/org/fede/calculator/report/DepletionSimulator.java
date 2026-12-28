@@ -30,12 +30,18 @@ import org.fede.calculator.money.series.SeriesReader;
 
 /**
  * Year-by-year depletion engine: real portfolio (no PV of future flows), fixed
- * real withdrawal, cash flows when they occur, excess cash deployed into target
- * weights the following year, withdrawals from excess cash first. Returns for
- * each year are supplied by the caller (constant path or Monte Carlo draws).
+ * real withdrawal netted against that year's cash flows, excess cash deployed
+ * into target weights the following year, withdrawals from excess cash first.
+ * Returns for each year are supplied by the caller (constant path or Monte
+ * Carlo draws).
  *
- * <p>Path-independent quantities (flows, withdrawal months, planned spend) live
- * in {@link YearPlan} and are computed once per scenario.
+ * <p>Each year the portfolio funds
+ * {@code max(0, plannedSpend - netFlows + cgt)}. Net flows come from the flows
+ * file; capital-gains tax is {@code capitalGainsTaxEffectiveRate} of invested
+ * assets sold the previous year (cash draws do not count). When net flows cover
+ * the year, nothing is sold and the surplus stays as cash. Path-independent
+ * quantities (flows, withdrawal months, planned spend) live in
+ * {@link YearPlan} and are computed once per scenario.
  */
 public final class DepletionSimulator {
 
@@ -45,6 +51,10 @@ public final class DepletionSimulator {
     }
 
     public static Scenario scenario(Series series, int endYear) {
+        return scenario(series, endYear, null);
+    }
+
+    public static Scenario scenario(Series series, int endYear, String flowsFile) {
         final var now = YearMonth.now();
         final var last = new LastAmounts();
         final var equity = last.last();
@@ -78,6 +88,7 @@ public final class DepletionSimulator {
 
         final var start = new Portfolio(equity.us(), equity.exUs(), equity.em(), bonds, cash);
         final var annualWithdrawal = start.total().adjust(ONE, calc.finiteHorizonRate());
+        final var capitalGainsTaxRate = SeriesReader.readPercent("capitalGainsTaxEffectiveRate");
 
         return new Scenario(
                 now,
@@ -91,7 +102,8 @@ public final class DepletionSimulator {
                 bondsWeight,
                 investedWeight,
                 cashBuffer,
-                Future.usdFlows(),
+                Future.usdFlows(flowsFile),
+                capitalGainsTaxRate,
                 calc);
     }
 
@@ -129,6 +141,7 @@ public final class DepletionSimulator {
         validateReturns(scenario, plan, returns);
 
         var portfolio = scenario.start();
+        var prevInvestedSold = ZERO;
         final var rows = new ArrayList<YearRow>(returns.size());
 
         for (var i = 0; i < plan.yearCount(); i++) {
@@ -138,21 +151,18 @@ public final class DepletionSimulator {
                 portfolio = applyReturns(portfolio, returns.get(i));
             }
 
-            final var yearFlows = plan.flows()[i];
-            portfolio = applyFlows(portfolio, yearFlows, scenario);
+            final var step = fundYear(
+                    portfolio,
+                    plan.flows()[i],
+                    plan.planned()[i],
+                    prevInvestedSold,
+                    scenario);
+            portfolio = step.portfolio();
+            prevInvestedSold = step.investedSold();
+            rows.add(new YearRow(
+                    year, step.flows(), step.withdrawn(), portfolio.total(), portfolio));
 
-            final var monthsInYear = plan.months()[i];
-            if (monthsInYear <= 0) {
-                rows.add(new YearRow(year, yearFlows, ZERO, portfolio.total(), portfolio));
-                continue;
-            }
-
-            final var planned = plan.planned()[i];
-            final var withdrawn = planned.min(portfolio.total());
-            portfolio = withdraw(portfolio, withdrawn, scenario.cashBuffer());
-            rows.add(new YearRow(year, yearFlows, withdrawn, portfolio.total(), portfolio));
-
-            if (portfolio.total().isZero() || withdrawn.amount().compareTo(planned.amount()) < 0) {
+            if (step.ruined()) {
                 break;
             }
         }
@@ -182,30 +192,71 @@ public final class DepletionSimulator {
         }
 
         var portfolio = scenario.start();
+        var prevInvestedSold = ZERO;
         for (var i = 0; i < plan.yearCount(); i++) {
             if (i > 0) {
                 portfolio = deployExcessCash(portfolio, scenario);
                 portfolio = applyReturns(portfolio, returns.get(i));
             }
 
-            portfolio = applyFlows(portfolio, plan.flows()[i], scenario);
-
-            final var monthsInYear = plan.months()[i];
-            if (monthsInYear <= 0) {
-                outTotals[i] = portfolio.total().amount().doubleValue();
-                continue;
-            }
-
-            final var planned = plan.planned()[i];
-            final var withdrawn = planned.min(portfolio.total());
-            portfolio = withdraw(portfolio, withdrawn, scenario.cashBuffer());
+            final var step = fundYear(
+                    portfolio,
+                    plan.flows()[i],
+                    plan.planned()[i],
+                    prevInvestedSold,
+                    scenario);
+            portfolio = step.portfolio();
+            prevInvestedSold = step.investedSold();
             outTotals[i] = portfolio.total().amount().doubleValue();
 
-            if (portfolio.total().isZero() || withdrawn.amount().compareTo(planned.amount()) < 0) {
+            if (step.ruined()) {
                 return false;
             }
         }
         return outTotals[outTotals.length - 1] > 0.0d;
+    }
+
+    /**
+     * Nets file flows and lagged capital-gains tax against planned spend, then
+     * withdraws the residual (or keeps the surplus as cash).
+     */
+    private static YearStep fundYear(
+            Portfolio portfolio,
+            MoneyAmount fileFlows,
+            MoneyAmount planned,
+            MoneyAmount prevInvestedSold,
+            Scenario scenario) {
+
+        final var cgt = capitalGainsTax(prevInvestedSold, scenario.capitalGainsTaxRate());
+        final var yearFlows = fileFlows.subtract(cgt);
+        final var residual = planned.subtract(yearFlows);
+
+        if (residual.amount().signum() > 0) {
+            final var withdrawn = residual.min(portfolio.total());
+            final var result = withdraw(portfolio, withdrawn, scenario.cashBuffer());
+            final var ruined = result.portfolio().total().isZero()
+                    || withdrawn.amount().compareTo(residual.amount()) < 0;
+            return new YearStep(
+                    result.portfolio(),
+                    yearFlows,
+                    withdrawn,
+                    result.investedSold(),
+                    ruined);
+        }
+
+        return new YearStep(
+                portfolio.withCash(portfolio.cash().add(yearFlows.subtract(planned))),
+                yearFlows,
+                ZERO,
+                ZERO,
+                false);
+    }
+
+    private static MoneyAmount capitalGainsTax(MoneyAmount investedSold, BigDecimal rate) {
+        if (investedSold.isZero() || rate.signum() == 0) {
+            return ZERO;
+        }
+        return investedSold.adjust(ONE, rate);
     }
 
     private static void validateReturns(
@@ -220,17 +271,6 @@ public final class DepletionSimulator {
                     plan.yearCount(),
                     returns.size()));
         }
-    }
-
-    private static Portfolio applyFlows(
-            Portfolio portfolio, MoneyAmount yearFlows, Scenario scenario) {
-        if (yearFlows.amount().signum() >= 0) {
-            return portfolio.withCash(portfolio.cash().add(yearFlows));
-        }
-        return withdraw(
-                portfolio,
-                new MoneyAmount(yearFlows.amount().negate(), USD),
-                scenario.cashBuffer());
     }
 
     private static Portfolio deployExcessCash(Portfolio p, Scenario scenario) {
@@ -264,13 +304,13 @@ public final class DepletionSimulator {
                 p.cash().adjust(ONE, ONE.add(r.cash(), C)));
     }
 
-    private static Portfolio withdraw(
+    private static Withdrawal withdraw(
             Portfolio p,
             MoneyAmount amount,
             MoneyAmount cashBuffer) {
 
         if (amount.isZero() || p.total().isZero()) {
-            return p;
+            return new Withdrawal(p, ZERO);
         }
 
         var need = amount.min(p.total());
@@ -283,12 +323,14 @@ public final class DepletionSimulator {
         need = need.subtract(fromCash);
 
         if (need.isZero()) {
-            return new Portfolio(p.us(), p.exUs(), p.em(), p.bonds(), cash);
+            return new Withdrawal(new Portfolio(p.us(), p.exUs(), p.em(), p.bonds(), cash), ZERO);
         }
 
         final var invested = p.us().add(p.exUs()).add(p.em()).add(p.bonds());
         if (invested.isZero()) {
-            return new Portfolio(ZERO, ZERO, ZERO, ZERO, cash.subtract(need).max(ZERO));
+            return new Withdrawal(
+                    new Portfolio(ZERO, ZERO, ZERO, ZERO, cash.subtract(need).max(ZERO)),
+                    ZERO);
         }
 
         final var sell = need.min(invested);
@@ -299,12 +341,14 @@ public final class DepletionSimulator {
 
         cash = cash.subtract(need.subtract(sell)).max(ZERO);
 
-        return new Portfolio(
-                p.us().subtract(usSell).max(ZERO),
-                p.exUs().subtract(exUsSell).max(ZERO),
-                p.em().subtract(emSell).max(ZERO),
-                p.bonds().subtract(bondsSell).max(ZERO),
-                cash);
+        return new Withdrawal(
+                new Portfolio(
+                        p.us().subtract(usSell).max(ZERO),
+                        p.exUs().subtract(exUsSell).max(ZERO),
+                        p.em().subtract(emSell).max(ZERO),
+                        p.bonds().subtract(bondsSell).max(ZERO),
+                        cash),
+                sell);
     }
 
     private static MoneyAmount cashTarget(MoneyAmount total, MoneyAmount cashBuffer) {
@@ -373,7 +417,21 @@ public final class DepletionSimulator {
             BigDecimal investedWeight,
             MoneyAmount cashBuffer,
             List<Future.CashFlow> flows,
+            BigDecimal capitalGainsTaxRate,
             CAEYSafeWithdrawalRate.WithdrawalDetail calc) {
+
+    }
+
+    private record Withdrawal(Portfolio portfolio, MoneyAmount investedSold) {
+
+    }
+
+    private record YearStep(
+            Portfolio portfolio,
+            MoneyAmount flows,
+            MoneyAmount withdrawn,
+            MoneyAmount investedSold,
+            boolean ruined) {
 
     }
 
